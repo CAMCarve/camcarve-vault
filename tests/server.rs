@@ -465,3 +465,60 @@ fn saves_leave_no_temporary_files_and_keep_permissions() {
     assert_eq!(names, vec!["shop.json".to_string()]);
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+/// The page's Save for a laser, as the fixed page sends it: the kind stays laser, and every row
+/// carries back the fields the form has no input for — power, passes, air assist — unchanged,
+/// with the tool's T90 as it was. (PR #4's review: blocker 1 and important 2.)
+#[test]
+fn the_page_saves_a_laser_without_losing_its_laser() {
+    let dir = temp_dir("laser");
+    std::fs::write(dir.join("shop.json"), include_str!("data/carvepath-laser.json")).expect("seed");
+    let port = start(dir.clone());
+    let spec = serde_json::json!({
+        "name": "xTool D1 Pro 10 W laser", "group": "Lasers", "notes": "checked on scrap",
+        "units": "mm", "clear_units": false, "kind": "laser",
+        "diameter": 0.1, "angle_deg": 90.0, "tip_diameter": 0.0, "tip_radius": 0.0, "corner_radius": 0.0,
+        "flutes": 1, "flute_length": 0.0,
+        "cutting": [
+            {"material": "Softwood", "machine": "My router", "pass_depth": 1.5, "stepover": 0.4, "rpm": 18000.0, "feed": 300.0, "plunge_feed": 300.0, "power_pct": 100.0, "passes": 2, "air_assist": true},
+            {"material": "Hardwood", "machine": "My router", "pass_depth": 1.5, "stepover": 0.4, "rpm": 18000.0, "feed": 200.0, "plunge_feed": 300.0, "power_pct": 100.0, "passes": 3, "air_assist": true},
+            {"material": "MDF", "machine": "My router", "pass_depth": 1.5, "stepover": 0.4, "rpm": 18000.0, "feed": 240.0, "plunge_feed": 300.0, "power_pct": 100.0, "passes": 3, "air_assist": true},
+        ],
+        "replace_cutting": true,
+        "numbers": [{"machine": "My router", "number": 90}], "replace_numbers": true,
+    });
+    let (status, reply) = req(port, "PUT", "/api/db/shop/tool", Some(&format!(r#"{{"id":"xtool-d1-pro-10-w-laser","spec":{spec}}}"#)));
+    assert_eq!(status, 200, "{reply}");
+    let lib = get_json(port, "/api/db/shop");
+    let t = find_tool(&lib, "xtool-d1-pro-10-w-laser");
+    assert_eq!(t["geometry"]["kind"], "laser", "the kind survived: {t}");
+    assert_eq!(t["numbers"], serde_json::json!([{"machine": "My router", "number": 90}]));
+    for (i, passes) in [(0, 2), (1, 3), (2, 3)] {
+        let row = &t["cutting"][i];
+        assert_eq!(row["power_pct"], serde_json::json!(100.0), "row {i}");
+        assert_eq!(row["passes"], serde_json::json!(passes), "row {i}");
+        assert_eq!(row["air_assist"], serde_json::json!(true), "row {i}");
+    }
+    // A number above the panel range the tool would newly take is still refused.
+    let (status, reply) = req(
+        port,
+        "PUT",
+        "/api/db/shop/tool",
+        Some(r#"{"id":"xtool-d1-pro-10-w-laser","spec":{"numbers":[{"machine":"My router","number":91}],"replace_numbers":true}}"#),
+    );
+    assert_eq!(status, 400);
+    assert!(reply.contains("1 to 40"), "{reply}");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// Every kind the format knows is a word the page's Kind box offers: a kind missing from
+/// `KINDS` leaves the box on its first choice, and a save turns the tool into an end mill
+/// (PR #4's blocker 1).
+#[test]
+fn the_page_offers_every_kind() {
+    let html = include_str!("../ui/index.html");
+    let kinds = html.split("const KINDS = [").nth(1).and_then(|s| s.split_once("];").map(|(k, _)| k)).expect("the KINDS list");
+    for k in tooldb::db::ToolKind::ALL {
+        assert!(kinds.contains(&format!("\"{}\"", k.word())), "the page does not offer {}", k.word());
+    }
+}

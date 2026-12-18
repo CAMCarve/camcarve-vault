@@ -51,7 +51,8 @@ pub fn parse_cutting(spec: &str) -> Result<Cutting, String> {
     Ok(c)
 }
 
-/// One `--number` spec: `machine,number`.
+/// One `--number` spec: `machine,number`. The range is not checked here: `add` and `edit` know
+/// the tool's own numbers, and a number it already had is let through there.
 pub fn parse_number(spec: &str) -> Result<Number, String> {
     let mut it = spec.split(',');
     let machine = it.next().unwrap_or("").trim().to_string();
@@ -62,7 +63,6 @@ pub fn parse_number(spec: &str) -> Result<Number, String> {
     if it.next().is_some() {
         return Err(format!("'{spec}' has too many fields; expected machine,number"));
     }
-    check_numbers(&[Number::new(machine.clone(), number)])?;
     Ok(Number::new(machine, number))
 }
 
@@ -162,13 +162,17 @@ fn note_names(lib: &mut Library, t: &LibTool) {
 
 /// Numbers arriving over HTTP (the UI's editor) bypass `parse_number`, so the range Carvepath's
 /// panel offers is checked here too: a number outside 1..=MAX would save fine and then be
-/// invisible in the plugin.
-fn check_numbers(nums: &[Number]) -> Result<(), String> {
+/// invisible in the plugin. `before` is what the tool already carries: a number it already had
+/// is let through, as `check_new_numbers` lets a clash it already had through — the limit binds
+/// the numbers a tool newly takes, so a database that already holds one (Carvepath's own starter
+/// laser is T90) can be edited without re-earning its number.
+fn check_numbers(before: &[Number], nums: &[Number]) -> Result<(), String> {
     for n in nums {
         if n.machine.trim().is_empty() {
             return Err(format!("tool number {} names no machine", n.number));
         }
-        if n.number == 0 || n.number > MAX_TOOL_NUMBER {
+        let had = before.iter().any(|b| b.machine.eq_ignore_ascii_case(&n.machine) && b.number == n.number);
+        if !had && (n.number == 0 || n.number > MAX_TOOL_NUMBER) {
             return Err(format!("tool numbers run from 1 to {MAX_TOOL_NUMBER} in Carvepath, not {}", n.number));
         }
     }
@@ -224,7 +228,7 @@ pub fn add(lib: &mut Library, s: &ToolSpec) -> Result<String, String> {
     apply_geometry(&mut g, s)?;
     g.validate()?;
     check_new_cutting(&[], &s.cutting)?;
-    check_numbers(&s.numbers)?;
+    check_numbers(&[], &s.numbers)?;
     check_new_numbers(lib, None, &[], &s.numbers)?;
     let mut t = LibTool {
         id: lib.fresh_id(name),
@@ -280,7 +284,7 @@ pub fn edit(lib: &mut Library, key: &str, machine: &str, s: &ToolSpec) -> Result
         check_new_cutting(&before.cutting, &s.cutting)?;
         t.cutting = s.cutting.clone();
     }
-    check_numbers(&s.numbers)?;
+    check_numbers(&before.numbers, &s.numbers)?;
     if s.replace_numbers {
         t.numbers = s.numbers.clone();
     } else {

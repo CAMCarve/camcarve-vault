@@ -224,6 +224,7 @@ const $ = (s) => document.querySelector(s);
 const KINDS = [
   ["end_mill", "End mill"], ["ball_nose", "Ball nose"], ["bull_nose", "Bull nose"],
   ["tapered_ball_nose", "Tapered ball nose"], ["v_bit", "V-bit"], ["drill", "Drill"], ["thread_mill", "Thread mill"],
+  ["laser", "Laser"],
 ];
 const kindLabel = (k) => (KINDS.find(([w]) => w === k) || [, k])[1];
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -537,7 +538,10 @@ function editorHtml(t, groupName) {
 }
 
 function cutRowHtml(c) {
-  return `<div class="cutrow">
+  // data-o carries the row as the file has it: collectSpec sends back every field the form does
+  // not show (a laser's power, passes and air assist, and anything a newer version adds) from
+  // there, so a save never drops a field this page has no input for.
+  return `<div class="cutrow" data-o="${esc(JSON.stringify(c))}">
     <input list="materials" data-c="material" value="${esc(c.material)}" placeholder="MDF">
     <input list="machines" data-c="machine" value="${esc(c.machine)}" placeholder="machine">
     <input type="number" step="any" data-c="pass_depth" value="${c.pass_depth}">
@@ -594,7 +598,11 @@ function collectSpec() {
   const cutting = [...document.querySelectorAll("#cutRows .cutrow")].map((row, i) => {
     const g = (f) => row.querySelector(`[data-c="${f}"]`);
     const label = (what) => `Cutting data row ${i + 1}: ${what}`;
+    // The file's row first, so the fields the form does not show ride along unchanged; the seven
+    // inputs then overwrite what they do show.
+    const keep = row.dataset.o ? JSON.parse(row.dataset.o) : {};
     return {
+      ...keep,
       material: g("material").value.trim(), machine: g("machine").value.trim(),
       pass_depth: readNum(g("pass_depth"), label("pass depth")), stepover: readNum(g("stepover"), label("stepover")),
       rpm: readNum(g("rpm"), label("RPM")), feed: readNum(g("feed"), label("feed")), plunge_feed: readNum(g("plunge_feed"), label("plunge")),

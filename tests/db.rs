@@ -169,11 +169,46 @@ fn cutting_specs_take_defaults_for_empty_fields() {
 
 #[test]
 fn number_specs_stay_in_carvepaths_range() {
+    // The spec's own form; the range belongs to add and edit, which know the tool's numbers.
     assert_eq!(ops::parse_number("Shop,7").expect("ok"), Number::new("Shop", 7));
-    assert!(ops::parse_number("Shop,0").is_err());
-    assert!(ops::parse_number("Shop,41").is_err());
     assert!(ops::parse_number(",7").is_err());
     assert!(ops::parse_number("Shop").is_err());
+}
+
+#[test]
+fn a_number_above_the_range_is_refused_only_when_the_tool_does_not_already_have_it() {
+    // Carvepath's panels offer 1..=40, but its starter laser is T90: a tool may keep a number
+    // above the range it already had, and a number it would newly take stays within it.
+    let mut lib = Library::parse(CARVEPATH_LASER).expect("parse");
+    let id = lib.groups[0].tools[0].id.clone();
+    ops::edit(&mut lib, &id, "", &ToolSpec { notes: Some("edited".into()), ..Default::default() }).expect("an edit that names no numbers");
+    ops::edit(
+        &mut lib,
+        &id,
+        "",
+        &ToolSpec { numbers: vec![ops::parse_number("My router,90").expect("n")], replace_numbers: true, ..Default::default() },
+    )
+    .expect("T90 as it was");
+    let err = ops::edit(
+        &mut lib,
+        &id,
+        "",
+        &ToolSpec { numbers: vec![ops::parse_number("My router,91").expect("n")], replace_numbers: true, ..Default::default() },
+    )
+    .unwrap_err();
+    assert!(err.contains("1 to 40"), "{err}");
+    // A tool newly taking a number above the range is refused, laser or not.
+    let err = ops::add(
+        &mut lib,
+        &ToolSpec {
+            name: Some("Diode laser".into()),
+            kind: Some(ToolKind::Laser),
+            numbers: vec![ops::parse_number("My router,90").expect("n")],
+            ..Default::default()
+        },
+    )
+    .unwrap_err();
+    assert!(err.contains("1 to 40"), "{err}");
 }
 
 #[test]
@@ -499,73 +534,7 @@ fn the_editor_can_clear_every_cutting_row() {
 /// The engine's starter laser, exactly as Carvepath 0.3.0 and later write it: the Lasers group,
 /// T90, its rows carrying power, passes and air assist. It changes with the starter golden when
 /// the engine's starter set changes.
-const CARVEPATH_LASER: &str = r#"{
-  "version": 1,
-  "materials": ["Softwood", "Hardwood", "MDF"],
-  "machines": ["My router"],
-  "groups": [
-    {
-      "name": "Lasers",
-      "tools": [
-        {
-          "id": "xtool-d1-pro-10-w-laser",
-          "name": "xTool D1 Pro 10 W laser",
-          "notes": "Kerf about 0.1 mm. Speeds for 3 mm sheet at full power: check on scrap. Diode lasers don't cut clear acrylic or metal",
-          "geometry": {
-            "kind": "laser",
-            "diameter": 0.1,
-            "angle_deg": 90.0,
-            "tip_diameter": 0.0,
-            "tip_radius": 0.0,
-            "corner_radius": 0.0,
-            "flutes": 1,
-            "flute_length": 0.0
-          },
-          "cutting": [
-            {
-              "material": "Softwood",
-              "machine": "My router",
-              "pass_depth": 1.5,
-              "stepover": 0.4,
-              "rpm": 18000.0,
-              "feed": 300.0,
-              "plunge_feed": 300.0,
-              "power_pct": 100.0,
-              "passes": 2,
-              "air_assist": true
-            },
-            {
-              "material": "Hardwood",
-              "machine": "My router",
-              "pass_depth": 1.5,
-              "stepover": 0.4,
-              "rpm": 18000.0,
-              "feed": 200.0,
-              "plunge_feed": 300.0,
-              "power_pct": 100.0,
-              "passes": 3,
-              "air_assist": true
-            },
-            {
-              "material": "MDF",
-              "machine": "My router",
-              "pass_depth": 1.5,
-              "stepover": 0.4,
-              "rpm": 18000.0,
-              "feed": 240.0,
-              "plunge_feed": 300.0,
-              "power_pct": 100.0,
-              "passes": 3,
-              "air_assist": true
-            }
-          ],
-          "numbers": [{ "machine": "My router", "number": 90 }],
-          "units": "mm"
-        }
-      ]
-    }
-  ]
-}"#;
+const CARVEPATH_LASER: &str = include_str!("data/carvepath-laser.json");
 
 #[test]
 fn a_laser_tool_opens_and_round_trips() {

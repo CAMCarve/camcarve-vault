@@ -228,8 +228,9 @@ pub struct Geometry {
 
 impl Geometry {
     /// Whether this is a shape a cutter can have. Stricter than Carvepath's `check` (which asks
-    /// only for a diameter and a flute): a 0° V-bit or a tip wider than the tool would give
-    /// toolpaths that are wrong without anything saying so.
+    /// only for a diameter and a flute — and for a laser, neither): a 0° V-bit or a tip wider
+    /// than the tool would give toolpaths that are wrong without anything saying so. A laser
+    /// needs no flute, as Carvepath's laser branch says.
     pub fn validate(&self) -> Result<(), String> {
         let finite_non_neg = [
             ("the diameter", self.diameter),
@@ -247,7 +248,9 @@ impl Geometry {
         if self.diameter <= 0.0 {
             return Err("the diameter must be above 0".into());
         }
-        if self.flutes == 0 {
+        // A laser has no flutes: Carvepath's laser branch skips the flute rule, and its starter
+        // laser passes `check` with flutes 0.
+        if self.flutes == 0 && self.kind != ToolKind::Laser {
             return Err("it needs at least one flute".into());
         }
         let d = self.diameter;

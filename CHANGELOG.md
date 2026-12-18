@@ -3,6 +3,16 @@
 tooldb manages Carvepath tool database files. Each release's notes are its section here: the
 release workflow refuses a tag `vX.Y.Z` without a `## X.Y.Z` section.
 
+## Unreleased
+
+- Laser tools: `laser` is the eighth kind, and a cutting row carries `power_pct`, `passes` and
+  `air_assist` as Carvepath 0.3.0 and later write them. The web UI offers Laser as a kind, and
+  its Save carries back the fields its form does not show — a laser's power, passes and air
+  assist, and anything a newer version adds — so a laser no longer saves as an end mill. A tool
+  keeps a number above Carvepath's 1–40 panel range that it already had (the starter laser's
+  T90); a number it would newly take stays within the range. A laser's geometry needs no flutes,
+  as Carvepath's check says.
+
 ## 0.1.4
 
 - The source is formatted with rustfmt in SolidCraft's settings, and CI checks it. tooldb works

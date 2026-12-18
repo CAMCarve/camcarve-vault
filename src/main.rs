@@ -38,7 +38,7 @@ options for add and edit:
   --notes TEXT           free-form notes
   --units mm|in          the units its sizes are shown in (edit: --no-units clears)
   --kind KIND            one of: end_mill, ball_nose, bull_nose, tapered_ball_nose,
-                         v_bit, drill, thread_mill
+                         v_bit, drill, thread_mill, laser
   --diameter MM          cutting diameter (v_bit: widest; tapered ball nose: taper end)
   --angle DEGREES        included angle (v-bit, tapered ball nose, drill point)
   --tip-diameter MM      v-bit flat tip diameter

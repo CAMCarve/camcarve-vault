@@ -98,7 +98,7 @@ Tool options (`add`, `edit`):
 | `--group` | group to put it in (add: default `Ungrouped`; edit: moves the tool to that group) |
 | `--notes` | free-form notes |
 | `--units mm\|in` | how its sizes are shown (edit: `--no-units` clears) |
-| `--kind` | `end_mill`, `ball_nose`, `bull_nose`, `tapered_ball_nose`, `v_bit`, `drill`, `thread_mill` |
+| `--kind` | `end_mill`, `ball_nose`, `bull_nose`, `tapered_ball_nose`, `v_bit`, `drill`, `thread_mill`, `laser` |
 | `--diameter` | cutting diameter, mm |
 | `--angle` | included angle, degrees |
 | `--tip-diameter` / `--tip-radius` / `--corner-radius` | per-kind geometry, mm |
@@ -171,11 +171,12 @@ the wasm build imports too.
   them back unchanged instead of dropping them.
 - **Output shape matches Carvepath exactly**: pretty JSON, no trailing newline, same field names,
   same defaults, same id scheme (`6-mm-upcut`, then `-2`, …). Verified byte-for-byte against
-  carvepath 0.2.4's engine in both directions.
+  carvepath 0.2.4's engine in both directions, and the laser fields carvepath 0.3.0 and later add
+  against the engine's own source.
 
 ## The format, and why it is duplicated
 
-The schema lives in `src/db.rs` and mirrors Carvepath 0.2.4's `crates/engine/src/library.rs`
+The schema lives in `src/db.rs` and mirrors Carvepath 0.5.0's `crates/engine/src/library.rs`
 field for field, default for default (`ToolKind` from `ops.rs`, `JobUnits` from `setup.rs`).
 This tool is deliberately standalone: it does not depend on the carvepath tree, so the format
 knowledge is duplicated by necessity. If Carvepath ever changes the format, `db.rs` and the

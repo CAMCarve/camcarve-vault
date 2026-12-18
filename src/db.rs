@@ -34,11 +34,22 @@ pub enum ToolKind {
     VBit,
     Drill,
     ThreadMill,
+    /// A laser: `diameter` is its kerf. Its cutting rows carry `power_pct`, `passes` and
+    /// `air_assist`, and need no flutes, rpm, plunge or pass depth.
+    Laser,
 }
 
 impl ToolKind {
-    pub const ALL: [ToolKind; 7] =
-        [ToolKind::EndMill, ToolKind::BallNose, ToolKind::BullNose, ToolKind::TaperedBallNose, ToolKind::VBit, ToolKind::Drill, ToolKind::ThreadMill];
+    pub const ALL: [ToolKind; 8] = [
+        ToolKind::EndMill,
+        ToolKind::BallNose,
+        ToolKind::BullNose,
+        ToolKind::TaperedBallNose,
+        ToolKind::VBit,
+        ToolKind::Drill,
+        ToolKind::ThreadMill,
+        ToolKind::Laser,
+    ];
 
     pub fn word(self) -> &'static str {
         match self {
@@ -49,6 +60,7 @@ impl ToolKind {
             ToolKind::VBit => "v_bit",
             ToolKind::Drill => "drill",
             ToolKind::ThreadMill => "thread_mill",
+            ToolKind::Laser => "laser",
         }
     }
 
@@ -69,10 +81,11 @@ impl ToolKind {
             ToolKind::VBit => "V-bit",
             ToolKind::Drill => "drill",
             ToolKind::ThreadMill => "thread mill",
+            ToolKind::Laser => "laser",
         }
     }
 
-    pub const WORDS: [&'static str; 7] = ["end_mill", "ball_nose", "bull_nose", "tapered_ball_nose", "v_bit", "drill", "thread_mill"];
+    pub const WORDS: [&'static str; 8] = ["end_mill", "ball_nose", "bull_nose", "tapered_ball_nose", "v_bit", "drill", "thread_mill", "laser"];
 }
 
 /// The units a tool's sizes and feeds are shown and typed in. The database itself always keeps
@@ -117,10 +130,27 @@ pub struct Cutting {
     /// Feed and plunge rates, mm/min.
     pub feed: f64,
     pub plunge_feed: f64,
+    /// Laser: power, % of full (`feed` is its speed).
+    #[serde(skip_serializing_if = "is_zero")]
+    pub power_pct: f64,
+    /// Laser: passes round each shape.
+    #[serde(skip_serializing_if = "is_zero_u32")]
+    pub passes: u32,
+    /// Laser: air assist on.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub air_assist: bool,
     /// Fields this version of tooldb doesn't know (written by a newer Carvepath), kept as they
     /// were so a save here never drops them.
     #[serde(flatten)]
     pub extra: Extra,
+}
+
+fn is_zero(v: &f64) -> bool {
+    *v == 0.0
+}
+
+fn is_zero_u32(v: &u32) -> bool {
+    *v == 0
 }
 
 impl Cutting {
@@ -147,6 +177,9 @@ impl Default for Cutting {
             rpm: 18000.0,
             feed: 1000.0,
             plunge_feed: 300.0,
+            power_pct: 0.0,
+            passes: 0,
+            air_assist: false,
             extra: Extra::new(),
         }
     }
@@ -461,6 +494,20 @@ impl Library {
             if g.diameter <= 0.0 || g.diameter.is_nan() {
                 return Err(format!("{}: the diameter must be above 0", t.name));
             }
+            if g.kind == ToolKind::Laser {
+                // Carvepath's laser branch: a row needs its speed above 0 and a power above 0
+                // and at most 100%. The flute rule and the router fields below do not apply to
+                // a laser — it has no flutes, and nothing spins or plunges.
+                for c in &t.cutting {
+                    if !(c.feed > 0.0 && c.power_pct > 0.0 && c.power_pct <= 100.0) {
+                        return Err(format!(
+                            "{} ({}, {}): a laser needs a speed above 0 and a power above 0 and at most 100%",
+                            t.name, c.material, c.machine
+                        ));
+                    }
+                }
+                continue;
+            }
             if g.flutes == 0 {
                 return Err(format!("{}: it needs at least one flute", t.name));
             }
@@ -486,6 +533,12 @@ impl Library {
                 out.push(format!("{}: {e}", t.name));
             }
             for c in &t.cutting {
+                // A laser row's rules are its speed and power, which `check` enforces; rpm,
+                // plunge and pass depth mean nothing for a laser, so the router strictness
+                // does not apply to its rows.
+                if t.geometry.kind == ToolKind::Laser {
+                    continue;
+                }
                 if let Err(e) = c.validate() {
                     out.push(format!("{} ({}, {}): {e}", t.name, c.material, c.machine));
                 }

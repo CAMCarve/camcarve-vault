@@ -493,3 +493,167 @@ fn the_editor_can_clear_every_cutting_row() {
     ops::edit(&mut lib, "T1", "My router", &ToolSpec::default()).expect("edit");
     assert_eq!(lib.find("T1", "My router").expect("t").cutting.len(), 5);
 }
+
+// ------------------------------------------------------------- laser tools, issue #1 ----
+
+/// The engine's starter laser, exactly as Carvepath 0.3.0 and later write it: the Lasers group,
+/// T90, its rows carrying power, passes and air assist. It changes with the starter golden when
+/// the engine's starter set changes.
+const CARVEPATH_LASER: &str = r#"{
+  "version": 1,
+  "materials": ["Softwood", "Hardwood", "MDF"],
+  "machines": ["My router"],
+  "groups": [
+    {
+      "name": "Lasers",
+      "tools": [
+        {
+          "id": "xtool-d1-pro-10-w-laser",
+          "name": "xTool D1 Pro 10 W laser",
+          "notes": "Kerf about 0.1 mm. Speeds for 3 mm sheet at full power: check on scrap. Diode lasers don't cut clear acrylic or metal",
+          "geometry": {
+            "kind": "laser",
+            "diameter": 0.1,
+            "angle_deg": 90.0,
+            "tip_diameter": 0.0,
+            "tip_radius": 0.0,
+            "corner_radius": 0.0,
+            "flutes": 1,
+            "flute_length": 0.0
+          },
+          "cutting": [
+            {
+              "material": "Softwood",
+              "machine": "My router",
+              "pass_depth": 1.5,
+              "stepover": 0.4,
+              "rpm": 18000.0,
+              "feed": 300.0,
+              "plunge_feed": 300.0,
+              "power_pct": 100.0,
+              "passes": 2,
+              "air_assist": true
+            },
+            {
+              "material": "Hardwood",
+              "machine": "My router",
+              "pass_depth": 1.5,
+              "stepover": 0.4,
+              "rpm": 18000.0,
+              "feed": 200.0,
+              "plunge_feed": 300.0,
+              "power_pct": 100.0,
+              "passes": 3,
+              "air_assist": true
+            },
+            {
+              "material": "MDF",
+              "machine": "My router",
+              "pass_depth": 1.5,
+              "stepover": 0.4,
+              "rpm": 18000.0,
+              "feed": 240.0,
+              "plunge_feed": 300.0,
+              "power_pct": 100.0,
+              "passes": 3,
+              "air_assist": true
+            }
+          ],
+          "numbers": [{ "machine": "My router", "number": 90 }],
+          "units": "mm"
+        }
+      ]
+    }
+  ]
+}"#;
+
+#[test]
+fn a_laser_tool_opens_and_round_trips() {
+    let lib = Library::parse(CARVEPATH_LASER).expect("a current carvepath file must parse");
+    lib.check().expect("the engine's own starter laser must pass the checks");
+    let (_, t) = lib.tools().next().expect("one tool");
+    assert_eq!(t.id, "xtool-d1-pro-10-w-laser");
+    assert_eq!(t.geometry.kind, ToolKind::Laser);
+    assert_eq!(t.units, Some(Units::Mm));
+    assert_eq!(t.cutting.len(), 3);
+    assert_eq!(t.cutting[0].feed, 300.0);
+    assert_eq!(t.cutting[0].power_pct, 100.0);
+    assert_eq!(t.cutting[0].passes, 2);
+    assert!(t.cutting[0].air_assist);
+    assert_eq!(t.number_on("My router"), Some(90));
+    // What it writes back keeps the laser fields, and re-parsing gives the same database.
+    let text = lib.to_text().expect("text");
+    assert!(text.contains("\"kind\": \"laser\""), "{text}");
+    assert!(text.contains("\"power_pct\": 100.0"), "{text}");
+    assert!(text.contains("\"passes\": 2"), "{text}");
+    assert!(text.contains("\"air_assist\": true"), "{text}");
+    assert_eq!(Library::parse(&text).expect("re-parse"), lib);
+    // A router tool's rows gain no laser keys at their defaults.
+    let plain = Library::parse(CARVEPATH_FILE).expect("parse");
+    assert!(!plain.to_text().expect("text").contains("power_pct"));
+}
+
+#[test]
+fn the_laser_kind_is_a_word_of_the_format() {
+    assert_eq!(ToolKind::parse("laser").expect("laser"), ToolKind::Laser);
+    assert_eq!(ToolKind::Laser.word(), "laser");
+    assert!(ToolKind::WORDS.contains(&"laser"));
+    assert_eq!(ToolKind::ALL.len(), 8);
+}
+
+#[test]
+fn check_treats_laser_rows_as_carvepath_does() {
+    // A laser row needs its speed and power; rpm, plunge and pass depth mean nothing to it.
+    let mut lib = Library::parse(CARVEPATH_LASER).expect("parse");
+    let row = &mut lib.groups[0].tools[0].cutting[0];
+    row.rpm = 0.0;
+    row.plunge_feed = 0.0;
+    row.pass_depth = 0.0;
+    lib.check().expect("carvepath accepts a laser row without the router fields");
+    // The same zeros on a router tool are still refused.
+    let mut router = Library::parse(CARVEPATH_FILE).expect("parse");
+    router.groups[0].tools[0].cutting[0].rpm = 0.0;
+    assert!(router.check().is_err());
+    // The laser's own rules: speed above 0, power above 0 and at most 100%.
+    for (feed, power, ok) in [(300.0, 100.0, true), (0.0, 100.0, false), (300.0, 0.0, false), (300.0, 100.5, false)] {
+        let mut lib = Library::parse(CARVEPATH_LASER).expect("parse");
+        let row = &mut lib.groups[0].tools[0].cutting[0];
+        row.feed = feed;
+        row.power_pct = power;
+        match lib.check() {
+            Ok(()) => assert!(ok, "feed {feed}, power {power} should be refused"),
+            Err(e) => {
+                assert!(!ok, "feed {feed}, power {power} should pass: {e}");
+                assert!(e.contains("a laser needs a speed above 0"), "{e}");
+            }
+        }
+    }
+    // A laser needs no flutes: carvepath's laser branch skips the flute rule.
+    let mut lib = Library::parse(CARVEPATH_LASER).expect("parse");
+    lib.groups[0].tools[0].geometry.flutes = 0;
+    lib.check().expect("carvepath's laser branch skips the flute rule");
+}
+
+#[test]
+fn laser_fields_are_omitted_at_their_defaults() {
+    let mut lib = Library::parse(CARVEPATH_LASER).expect("parse");
+    for row in &mut lib.groups[0].tools[0].cutting {
+        row.power_pct = 0.0;
+        row.passes = 0;
+        row.air_assist = false;
+    }
+    let text = lib.to_text().expect("text");
+    assert!(!text.contains("power_pct") && !text.contains("passes") && !text.contains("air_assist"), "{text}");
+}
+
+#[test]
+fn warnings_leave_a_laser_rows_router_fields_alone() {
+    let mut lib = Library::parse(CARVEPATH_LASER).expect("parse");
+    lib.groups[0].tools[0].cutting[0].rpm = 0.0;
+    let warns = lib.warnings();
+    assert!(warns.is_empty(), "a laser row's rpm means nothing: {warns:?}");
+    // The router strictness stays where it belongs.
+    let mut router = Library::parse(CARVEPATH_FILE).expect("parse");
+    router.groups[0].tools[0].cutting[0].rpm = 0.0;
+    assert!(router.warnings().iter().any(|w| w.contains("above 0")), "{:?}", router.warnings());
+}

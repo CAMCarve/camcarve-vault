@@ -108,6 +108,11 @@ fn cutting(rows: Rows) -> Vec<Cutting> {
             rpm,
             feed,
             plunge_feed,
+            // The starter laser joins here when the starter refresh lands; router rows
+            // carry no laser fields, and they are omitted on save at these defaults.
+            power_pct: 0.0,
+            passes: 0,
+            air_assist: false,
             extra: Extra::new(),
         })
         .collect()

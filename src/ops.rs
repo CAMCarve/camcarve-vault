@@ -40,6 +40,11 @@ pub fn parse_cutting(spec: &str) -> Result<Cutting, String> {
         rpm: num(4, "rpm", d.rpm)?,
         feed: num(5, "feed", d.feed)?,
         plunge_feed: num(6, "plunge feed", d.plunge_feed)?,
+        // Laser fields: the CLI grows their flags with the laser editing work; a row built
+        // here is a router row, so they stay at their defaults and are omitted on save.
+        power_pct: d.power_pct,
+        passes: d.passes,
+        air_assist: d.air_assist,
         extra: Extra::new(),
     };
     c.validate().map_err(|e| format!("'{spec}': {e}"))?;

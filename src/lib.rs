@@ -6,6 +6,7 @@
 //! SolidCraft, on its own or on a server, and compiles to a WASI component for the same.
 
 pub mod db;
+pub mod materials;
 pub mod ops;
 // The web UI server needs TCP sockets, which wasm32-wasip2 has no way to open; it is native-only.
 #[cfg(not(target_arch = "wasm32"))]

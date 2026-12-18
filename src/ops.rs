@@ -6,8 +6,12 @@
 //! stepover outside (0, 1], no two tools under one name, and no two tools under one number on a
 //! machine. Existing problems in a file are left alone until the user touches them, so a file
 //! Carvepath wrote never becomes uneditable here.
+//!
+//! The last section holds the material database's operations — the same pattern against
+//! `&mut Materials`: every one leaves the database in a state `Materials::check` accepts.
 
 use crate::db::{Cutting, Extra, Geometry, Group, LibTool, Library, Number, ToolKind, Units, VERSION};
+use crate::materials::{LaserUse, Material, MaterialCategory, Materials};
 
 /// Carvepath's panels offer tool numbers 1..=TOOL_CHOICES; a number outside that range is
 /// invisible in the plugin, so it is refused here rather than silently ignored there.
@@ -482,6 +486,220 @@ pub fn import(lib: &mut Library, other: &Library, group_pref: Option<&str>) -> R
     }
     lib.check()?;
     Ok(report)
+}
+
+/// Take every cutting row naming any of `names` (any case) out of a library, and the name-list
+/// entries for them: the folder-wide half of removing a material database entry. Returns the
+/// rows removed and the list entries removed. Tools themselves are never removed.
+pub fn drop_material(lib: &mut Library, names: &[String]) -> (usize, Vec<String>) {
+    let mut rows = 0;
+    for g in &mut lib.groups {
+        for t in &mut g.tools {
+            let before = t.cutting.len();
+            t.cutting.retain(|c| !names.iter().any(|m| c.material.eq_ignore_ascii_case(m)));
+            rows += before - t.cutting.len();
+        }
+    }
+    let mut listed = Vec::new();
+    lib.materials.retain(|m| {
+        if names.iter().any(|n| m.eq_ignore_ascii_case(n)) {
+            listed.push(m.clone());
+            false
+        } else {
+            true
+        }
+    });
+    (rows, listed)
+}
+
+// ------------------------------------------------- material database ----
+//
+// The same pattern against `&mut Materials`: a spec of what is given, an op that applies it and
+// leaves the database in a state `Materials::check` accepts. Deleting a material's cutting rows
+// across the folder's tool databases is not here: it touches more than one file, so it lives
+// with the folder in the server.
+
+/// Everything `material add` and `material edit` can set. `None` means "not given": add falls
+/// back to defaults, edit leaves the field alone. Serializable so the web UI can send one over
+/// HTTP; the CLI builds it from flags and never touches serde.
+#[derive(Debug, Clone, Default, serde::Serialize, serde::Deserialize)]
+#[serde(default)]
+pub struct MaterialSpec {
+    pub name: Option<String>,
+    pub category: Option<MaterialCategory>,
+    /// Other names; the whole set replaces the old one when given.
+    pub other_names: Option<Vec<String>>,
+    /// Sheet thicknesses in mm; the whole set replaces the old one when given.
+    pub thicknesses: Option<Vec<f64>>,
+    pub notes: Option<String>,
+    pub warning: Option<String>,
+    pub laser: Option<LaserUse>,
+    /// The material this one cuts like, by id or name; `clear_cuts_like` (or an empty value)
+    /// takes the answer away.
+    pub cuts_like: Option<String>,
+    pub clear_cuts_like: bool,
+}
+
+/// One thickness as it is meant to be typed: a number, optionally a fraction (`3/4`), with an
+/// optional unit — bare is millimetres, `in`, `inch` or `"` is inches, kept as mm (× 25.4). The
+/// page's thickness field uses the same grammar.
+pub fn parse_thickness(entry: &str) -> Result<f64, String> {
+    let s = entry.trim();
+    let (num, scale) = if let Some(rest) = s.strip_suffix('"') {
+        (rest.trim(), 25.4)
+    } else {
+        let lower = s.to_ascii_lowercase();
+        if lower.ends_with("inch") {
+            (s[..s.len() - 4].trim(), 25.4)
+        } else if lower.ends_with("in") {
+            (s[..s.len() - 2].trim(), 25.4)
+        } else if lower.ends_with("mm") {
+            (s[..s.len() - 2].trim(), 1.0)
+        } else {
+            (s, 1.0)
+        }
+    };
+    if num.is_empty() {
+        return Err(format!("'{entry}' is not a thickness"));
+    }
+    let value = match num.split_once('/') {
+        Some((a, b)) => {
+            let (a, b) = (a.trim().parse::<f64>(), b.trim().parse::<f64>());
+            match (a, b) {
+                (Ok(a), Ok(b)) if b != 0.0 => a / b,
+                _ => return Err(format!("'{entry}' is not a thickness")),
+            }
+        }
+        None => num.parse::<f64>().map_err(|_| format!("'{entry}' is not a thickness"))?,
+    };
+    if !value.is_finite() {
+        return Err(format!("'{entry}' is not a thickness"));
+    }
+    Ok(value * scale)
+}
+
+/// A thickness in the field's own voice: mm, trimmed of trailing zeros ("19.05", "6", "12.7").
+pub fn show_thickness(mm: f64) -> String {
+    let s = format!("{mm:.3}");
+    s.trim_end_matches('0').trim_end_matches('.').to_string()
+}
+
+fn apply_material_spec(db: &Materials, m: &mut Material, s: &MaterialSpec) -> Result<(), String> {
+    if let Some(name) = s.name.as_deref().map(str::trim).filter(|n| !n.is_empty()) {
+        m.name = name.to_string();
+    }
+    if let Some(c) = s.category {
+        m.category = c;
+    }
+    if let Some(names) = &s.other_names {
+        m.other_names = names.clone();
+    }
+    if let Some(t) = &s.thicknesses {
+        m.thicknesses = t.clone();
+    }
+    if let Some(n) = &s.notes {
+        m.notes = n.clone();
+    }
+    if let Some(w) = &s.warning {
+        m.warning = w.clone();
+    }
+    if let Some(l) = s.laser {
+        m.laser = l;
+    }
+    if s.clear_cuts_like {
+        m.cuts_like = None;
+    } else if let Some(like) = s.cuts_like.as_deref().map(str::trim).filter(|l| !l.is_empty()) {
+        let id = db.find(like).map(|m| m.id.clone()).ok_or_else(|| format!("the material database has no '{like}'"))?;
+        if id == m.id {
+            return Err(format!("{} can't cut like itself", m.name));
+        }
+        m.cuts_like = Some(id);
+    }
+    Ok(())
+}
+
+/// A material's names against every material but its own: only a name it would newly take must
+/// be free, so a material that already shares one (from an older file) can still be saved.
+fn material_name_taken(db: &Materials, name: &str, except_id: Option<&str>) -> bool {
+    db.materials.iter().any(|m| Some(m.id.as_str()) != except_id && m.names().any(|n| n.eq_ignore_ascii_case(name)))
+}
+
+/// Add a material. Returns its new id.
+pub fn mat_add(db: &mut Materials, s: &MaterialSpec) -> Result<String, String> {
+    let name = s.name.as_deref().map(str::trim).filter(|n| !n.is_empty()).ok_or("a material needs a name; pass --name")?;
+    if material_name_taken(db, name, None) {
+        return Err(format!("a material named '{name}' is already in the database; edit it or give the new one another name"));
+    }
+    let mut m = Material { id: db.fresh_id(name), name: name.to_string(), ..Material::default() };
+    apply_material_spec(db, &mut m, s)?;
+    db.materials.push(m.clone());
+    db.check()?;
+    Ok(m.id)
+}
+
+/// Edit the material `key` names (id, name, or any other name, in any case). `None` fields stay
+/// as they are; a given set of other names or thicknesses replaces the old one.
+pub fn mat_edit(db: &mut Materials, key: &str, s: &MaterialSpec) -> Result<(), String> {
+    let before = db.find(key).cloned().ok_or_else(|| format!("no material matching '{key}'"))?;
+    let id = before.id.clone();
+    let mut m = before.clone();
+    if let Some(name) = s.name.as_deref().map(str::trim).filter(|n| !n.is_empty()) {
+        if !name.eq_ignore_ascii_case(&before.name) && material_name_taken(db, name, Some(&id)) {
+            return Err(format!("a material named '{name}' is already in the database"));
+        }
+        m.name = name.to_string();
+    }
+    apply_material_spec(db, &mut m, s)?;
+    match db.materials.iter_mut().position(|x| x.id == id) {
+        Some(i) => db.materials[i] = m,
+        None => return Err(format!("no material matching '{key}'")),
+    }
+    db.check()
+}
+
+/// Copy the material `key` names, under `as_name` or else "<name> copy". The copy gets a new id;
+/// everything else — its names, thicknesses, notes, warning, the laser answer and what it cuts
+/// like — carries over.
+pub fn mat_copy(db: &mut Materials, key: &str, as_name: Option<&str>) -> Result<String, String> {
+    let mut m = db.find(key).cloned().ok_or_else(|| format!("no material matching '{key}'"))?;
+    let name = match as_name.map(str::trim).filter(|n| !n.is_empty()) {
+        Some(n) => {
+            if material_name_taken(db, n, None) {
+                return Err(format!("a material named '{n}' is already in the database"));
+            }
+            n.to_string()
+        }
+        None => {
+            let first = format!("{} copy", m.name);
+            if !material_name_taken(db, &first, None) {
+                first
+            } else {
+                (2..).map(|k| format!("{} copy {k}", m.name)).find(|n| !material_name_taken(db, n, None)).unwrap_or(first)
+            }
+        }
+    };
+    m.name = name;
+    m.id = db.fresh_id(&m.name);
+    db.materials.push(m.clone());
+    db.check()?;
+    Ok(m.id)
+}
+
+/// Take the material `key` names out of the database. The materials that cut like it no longer
+/// name one: returns their names. Its cutting rows across the folder's tool databases are the
+/// caller's to remove (the server cascades them; the CLI says what the folder still holds).
+pub fn mat_delete(db: &mut Materials, key: &str) -> Result<Vec<String>, String> {
+    let m = db.find(key).ok_or_else(|| format!("no material matching '{key}'"))?.clone();
+    let unlinked = db.remove(&m.id);
+    db.check()?;
+    Ok(unlinked)
+}
+
+/// Add the starter materials the database lacks — which is also how a materials file is made:
+/// a new one is never empty. Returns the names added, and for each starter left out its name
+/// and the material in its place.
+pub fn mat_restore(db: &mut Materials) -> (Vec<String>, Vec<(String, String)>) {
+    db.restore_starters()
 }
 
 /// A copy of `lib` holding only the given groups (any case) and/or tool keys. No filters: the

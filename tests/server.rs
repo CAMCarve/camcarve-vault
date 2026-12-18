@@ -522,3 +522,197 @@ fn the_page_offers_every_kind() {
         assert!(kinds.contains(&format!("\"{}\"", k.word())), "the page does not offer {}", k.word());
     }
 }
+
+// ------------------------------------------------------- materials, Dec 2026 ----
+
+#[test]
+fn the_materials_manager_over_http() {
+    let dir = temp_dir("matsrv");
+    let port = start(dir.clone());
+
+    // No materials.json yet: the read says so, the create makes one with the starter set —
+    // never empty.
+    let (status, body) = req(port, "GET", "/api/materials", None);
+    assert_eq!(status, 404, "{body}");
+    let (status, body) = req(port, "POST", "/api/materials/create", Some("{}"));
+    assert_eq!(status, 200, "{body}");
+    let r: serde_json::Value = serde_json::from_str(&body).expect("json");
+    assert!(r["materials"].as_u64().expect("n") >= 10, "a new database is never empty");
+    // Creating again is refused: the file is there.
+    let (status, body) = req(port, "POST", "/api/materials/create", Some("{}"));
+    assert_eq!(status, 400);
+    assert!(body.contains("already exists"), "{body}");
+
+    // The database reads with an ETag, and it is not a tool database: the folder listing skips
+    // it, and no tool database can be named materials.json.
+    let (status, head, body) = raw(port, "GET /api/materials HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n");
+    assert_eq!(status, 200);
+    let tag = head.lines().find_map(|l| l.strip_prefix("ETag: ")).expect("an ETag").to_string();
+    let db: serde_json::Value = serde_json::from_str(&body).expect("json");
+    assert!(db["materials"].as_array().expect("materials").len() >= 10);
+    let dbs = get_json(port, "/api/dbs");
+    assert!(!dbs["dbs"].as_array().expect("array").iter().any(|d| d["name"] == "materials.json"), "it is not a tool database");
+    let (status, body) = req(port, "POST", "/api/new", Some(r#"{"name":"materials"}"#));
+    assert_eq!(status, 400);
+    assert!(body.contains("material database"), "{body}");
+    let (status, body) = req(port, "GET", "/api/db/materials", None);
+    assert_eq!(status, 400, "{body}");
+
+    // Add under the current version; the version moves on, and the stale one is refused.
+    let json = "Host: localhost\r\nContent-Type: application/json\r\n";
+    let add = serde_json::json!({ "spec": { "name": "Zelcore", "category": "foam", "thicknesses": [19.05] } }).to_string();
+    let (status, _, body) = post(port, "/api/materials/add", &format!("{json}If-Match: {tag}\r\n"), &add);
+    assert_eq!(status, 200, "{body}");
+    let r: serde_json::Value = serde_json::from_str(&body).expect("json");
+    let id = r["id"].as_str().expect("id").to_string();
+
+    // The edit sent with the version from before the add: 409, and nothing written.
+    let before = std::fs::read_to_string(dir.join("materials.json")).expect("read");
+    let edit = serde_json::json!({ "id": id, "spec": { "name": "Zelcore HDU" } }).to_string();
+    let put = |tag: &str, body: &str| {
+        raw(
+            port,
+            &format!(
+                "PUT /api/materials/material HTTP/1.1\r\n{json}Content-Length: {}\r\nIf-Match: {tag}\r\nConnection: close\r\n\r\n{body}",
+                body.len()
+            ),
+        )
+    };
+    let (status, _, body) = put(&tag, &edit);
+    assert_eq!(status, 409, "{body}");
+    assert!(body.contains("changed"), "{body}");
+    assert_eq!(std::fs::read_to_string(dir.join("materials.json")).expect("read"), before, "nothing written");
+
+    // With the version the page has now, the same edit goes through.
+    let fetch_tag = |port: u16| {
+        let (status, head, _) = raw(port, "GET /api/materials HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n");
+        assert_eq!(status, 200);
+        head.lines().find_map(|l| l.strip_prefix("ETag: ")).expect("an ETag").to_string()
+    };
+    let tag2 = fetch_tag(port);
+    let (status, _, body) = put(&tag2, &edit);
+    assert_eq!(status, 200, "{body}");
+    let db: serde_json::Value = serde_json::from_str(&get_json(port, "/api/materials").to_string()).expect("json");
+    assert!(db["materials"].as_array().expect("materials").iter().any(|m| m["name"] == "Zelcore HDU"));
+
+    // Copy and delete — under the version the edit left behind.
+    let tag3 = fetch_tag(port);
+    let (status, _, body) = post(port, "/api/materials/copy", &format!("{json}If-Match: {tag3}\r\n"), r#"{"id":"Zelcore HDU"}"#);
+    assert_eq!(status, 200, "{body}");
+    let r: serde_json::Value = serde_json::from_str(&body).expect("json");
+    let copy_id = r["id"].as_str().expect("id").to_string();
+    let db: serde_json::Value = get_json(port, "/api/materials");
+    assert!(db["materials"].as_array().expect("materials").iter().any(|m| m["id"] == copy_id));
+
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// A folder with deliberate gaps: cutting rows naming a database material, its lender's other
+/// name, a name no entry answers, and an empty one — plus name lists that disagree with the
+/// database in both directions.
+fn gapped_folder(dir: &std::path::Path) {
+    let shop = serde_json::json!({
+        "version": 1,
+        "materials": ["MDF", "Unobtainium"],
+        "machines": ["M"],
+        "groups": [{
+            "name": "G",
+            "tools": [{
+                "id": "t1", "name": "bit",
+                "geometry": {"kind": "end_mill", "diameter": 6.0, "angle_deg": 90.0, "flutes": 2},
+                "cutting": [
+                    {"material": "MDF", "machine": "M", "pass_depth": 1.0, "stepover": 0.4, "rpm": 18000.0, "feed": 2000.0, "plunge_feed": 600.0},
+                    {"material": "Birch plywood", "machine": "M", "pass_depth": 1.0, "stepover": 0.4, "rpm": 18000.0, "feed": 2000.0, "plunge_feed": 600.0},
+                    {"material": "Unobtainium", "machine": "M", "pass_depth": 1.0, "stepover": 0.4, "rpm": 18000.0, "feed": 2000.0, "plunge_feed": 600.0},
+                    {"material": "", "machine": "M", "pass_depth": 1.0, "stepover": 0.4, "rpm": 18000.0, "feed": 2000.0, "plunge_feed": 600.0},
+                ],
+                "numbers": [],
+            }],
+        }],
+    });
+    std::fs::write(dir.join("shop.json"), serde_json::to_string_pretty(&shop).expect("json")).expect("write");
+    let mats = serde_json::json!({
+        "version": 1,
+        "materials": [
+            {"id": "mdf", "name": "MDF", "category": "wood"},
+            {"id": "birch", "name": "Birch", "category": "wood", "other_names": ["Birch plywood"], "cuts_like": "mdf"},
+            {"id": "ply", "name": "Plywood", "category": "wood"},
+        ],
+    });
+    std::fs::write(dir.join("materials.json"), serde_json::to_string_pretty(&mats).expect("json")).expect("write");
+}
+
+#[test]
+fn the_coherence_report_over_http() {
+    let dir = temp_dir("matsrv-coherence");
+    gapped_folder(&dir);
+    let port = start(dir.clone());
+
+    let rep = get_json(port, "/api/coherence");
+    assert_eq!(rep["dbs"], 1);
+    let usage = |id: &str| rep["usage"].as_array().expect("usage").iter().find(|u| u["id"] == id).expect("material").clone();
+    // The lender's rows count for both: Birch serves its own row and MDF's.
+    assert_eq!(usage("mdf")["rows"], 1, "{rep}");
+    assert_eq!(usage("birch")["rows"], 2, "{rep}");
+    assert_eq!(usage("ply")["rows"], 0);
+    // The orphan row, named once.
+    let orphans = rep["orphans"].as_array().expect("orphans");
+    assert_eq!(orphans.len(), 1, "{rep}");
+    assert_eq!(orphans[0]["material"], "Unobtainium");
+    assert_eq!(orphans[0]["tool"], "bit");
+    // The unused material and the list gaps.
+    assert_eq!(rep["unused"], serde_json::json!(["Plywood"]));
+    assert_eq!(rep["gaps"][0]["unknown"], serde_json::json!(["Unobtainium"]));
+    assert_eq!(rep["gaps"][0]["unlisted"], serde_json::json!(["Birch", "Plywood"]));
+    // The warnings carry all of it, in the voice `check` speaks.
+    let warnings = rep["warnings"].as_array().expect("warnings").iter().map(|w| w.as_str().expect("str").to_string()).collect::<Vec<_>>();
+    assert!(warnings.iter().any(|w| w.contains("Unobtainium") && w.contains("no database material holds")), "{warnings:?}");
+    assert!(warnings.iter().any(|w| w.contains("Plywood") && w.contains("no tool holds cutting data")), "{warnings:?}");
+    assert!(warnings.iter().any(|w| w.contains("'Unobtainium' is in its material list")), "{warnings:?}");
+    assert!(warnings.iter().any(|w| w.contains("'Birch' is in no material list")), "{warnings:?}");
+
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn removing_a_material_cascades_across_the_folder() {
+    let dir = temp_dir("matcascade");
+    gapped_folder(&dir);
+    let port = start(dir.clone());
+
+    // Delete MDF under the current version: the reply says what went where.
+    let (status, head, _) = raw(port, "GET /api/materials HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n");
+    assert_eq!(status, 200);
+    let tag = head.lines().find_map(|l| l.strip_prefix("ETag: ")).expect("an ETag").to_string();
+    let json = "Host: localhost\r\nContent-Type: application/json\r\n";
+    let (status, _, body) = post(port, "/api/materials/delete", &format!("{json}If-Match: {tag}\r\n"), r#"{"id":"mdf"}"#);
+    assert_eq!(status, 200, "{body}");
+    let r: serde_json::Value = serde_json::from_str(&body).expect("json");
+    assert_eq!(r["rows"], 1, "{body}");
+    assert_eq!(r["dbs"][0]["name"], "shop.json");
+    assert_eq!(r["dbs"][0]["listed"], serde_json::json!(["MDF"]));
+    assert_eq!(r["unlinked"], serde_json::json!(["Birch"]), "the lender no longer names one");
+
+    // The tool database: the MDF row and the list entry are gone; the lender's row stays.
+    let shop: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(dir.join("shop.json")).expect("read")).expect("json");
+    assert_eq!(shop["materials"], serde_json::json!(["Unobtainium"]), "MDF left the list; Birch was never on it");
+    let rows: Vec<String> = shop["groups"][0]["tools"][0]["cutting"]
+        .as_array()
+        .expect("cutting")
+        .iter()
+        .map(|c| c["material"].as_str().expect("m").to_string())
+        .collect();
+    assert_eq!(rows, vec!["Birch plywood".to_string(), "Unobtainium".to_string(), "".to_string()]);
+
+    // The material database: MDF is gone, and Birch no longer cuts like it.
+    let db: serde_json::Value = get_json(port, "/api/materials");
+    let all = db["materials"].as_array().expect("materials");
+    assert!(!all.iter().any(|m| m["id"] == "mdf"));
+    assert!(!all.iter().any(|m| m.get("cuts_like").is_some()), "{all:?}");
+
+    // And a stale page cannot delete it afterwards.
+    let (status, _, body) = post(port, "/api/materials/delete", &format!("{json}If-Match: {tag}\r\n"), r#"{"id":"mdf"}"#);
+    assert_eq!(status, 409, "{body}");
+
+    let _ = std::fs::remove_dir_all(&dir);
+}

@@ -26,6 +26,21 @@
 //!   POST   /api/db/NAME/material/add   {"name"}                     add a material
 //!   POST   /api/db/NAME/material/delete {"name"}                    remove one, and its cutting data -> {"rows"}
 //!
+//! The folder's material database (materials.json, beside the tool databases):
+//!   GET    /api/materials              the whole database (ETag: its version); 404 when the
+//!                                      folder has none yet
+//!   POST   /api/materials/create       make it with the starter set — never empty
+//!   POST   /api/materials/add          add a material (MaterialSpec) -> {"id"}
+//!   PUT    /api/materials/material     edit one {"id", spec}
+//!   POST   /api/materials/copy         {"id", "name"?}               -> {"id"}
+//!   POST   /api/materials/delete       {"id"}                        remove it, and its cutting
+//!                                      rows and list entries in every tool database of the
+//!                                      folder -> {"rows", "dbs", "unlinked"}
+//!   POST   /api/materials/restore-starters  add the starters it lacks -> {"added", "skipped"}
+//!   GET    /api/coherence              how the folder's files say to each other: usage per
+//!                                      material, orphan cutting rows, unused materials, and the
+//!                                      name-list gaps (Coherence)
+//!
 //! A request that changes a database may send `If-Match` with the ETag its page loaded; when
 //! the file has changed since (another tab, the CLI, Carvepath), it is refused with 409 and
 //! nothing is written.
@@ -39,7 +54,9 @@ use std::time::Duration;
 
 use serde::Deserialize;
 
+use crate::coherence;
 use crate::db::Library;
+use crate::materials::{Materials, MATERIALS_FILE};
 use crate::ops::{self, ToolSpec};
 use crate::store;
 
@@ -273,6 +290,10 @@ fn handle(mut stream: TcpStream, dir: &Path, port: u16) {
             Ok((lib, tag)) => json_response(&mut stream, "200 OK", &format!("ETag: \"{tag}\"\r\n"), &lib),
             Err(ApiError(status, m)) => json_response(&mut stream, status, "", &serde_json::json!({ "error": m })),
         },
+        ("GET", ["api", "materials"]) => match get_materials(dir) {
+            Ok((db, tag)) => json_response(&mut stream, "200 OK", &format!("ETag: \"{tag}\"\r\n"), &db),
+            Err(ApiError(status, m)) => json_response(&mut stream, status, "", &serde_json::json!({ "error": m })),
+        },
         _ => {
             let (status, value) = match route(dir, &req, &segs) {
                 Ok(v) => ("200 OK", v),
@@ -346,6 +367,51 @@ fn route(dir: &Path, req: &Request, segs: &[&str]) -> ApiResult {
             let b: NameBody = body(req)?;
             with_lib(dir, name, if_match, |lib| ops::remove_material(lib, &b.name).map(|rows| serde_json::json!({ "ok": true, "rows": rows })))
         }
+        ("POST", ["api", "materials", "create"]) => {
+            let _guard = write_lock();
+            let path = materials_path(dir);
+            if path.exists() {
+                return Err(format!("{} already exists — restore-starters adds the starters it lacks", path.display()).into());
+            }
+            let db = crate::materials::starter_materials();
+            let n = db.materials.len();
+            store::save_materials(&path, &db)?;
+            Ok(serde_json::json!({ "ok": true, "materials": n }))
+        }
+        ("POST", ["api", "materials", "add"]) => {
+            let b: AddMatBody = body(req)?;
+            with_materials(dir, if_match, |db| ops::mat_add(db, &b.spec).map(|id| serde_json::json!({ "id": id })))
+        }
+        ("PUT", ["api", "materials", "material"]) => {
+            let b: EditMatBody = body(req)?;
+            with_materials(dir, if_match, |db| ops::mat_edit(db, &b.id, &b.spec).map(|_| ok()))
+        }
+        ("POST", ["api", "materials", "copy"]) => {
+            let b: CopyMatBody = body(req)?;
+            with_materials(dir, if_match, |db| ops::mat_copy(db, &b.id, b.name.as_deref()).map(|id| serde_json::json!({ "id": id })))
+        }
+        ("POST", ["api", "materials", "delete"]) => {
+            let b: IdBody = body(req)?;
+            delete_material(dir, &b.id, if_match)
+        }
+        ("POST", ["api", "materials", "restore-starters"]) => with_materials(dir, if_match, |db| {
+            let (added, skipped) = ops::mat_restore(db);
+            Ok(serde_json::json!({ "ok": true, "added": added, "skipped": skipped }))
+        }),
+        ("GET", ["api", "coherence"]) => {
+            let path = materials_path(dir);
+            if !path.exists() {
+                return Err(ApiError("404 Not Found", "this folder has no materials.json yet".into()));
+            }
+            let (mats, _) = read_materials(&path)?;
+            let (libs, notes) = coherence::scan_folder(dir, MATERIALS_FILE);
+            let pairs: Vec<(&str, &Library)> = libs.iter().map(|(n, l)| (n.as_str(), l)).collect();
+            let report = coherence::report(&pairs, &mats);
+            let mut v = serde_json::to_value(&report).map_err(|e| format!("the report can't be sent: {e}"))?;
+            v["warnings"] = serde_json::json!(report.warnings());
+            v["notes"] = serde_json::json!(notes);
+            Ok(v)
+        }
         ("POST", ["api", "db", name, "rename"]) => {
             let b: NameBody = body(req)?;
             let _guard = write_lock();
@@ -409,12 +475,35 @@ struct NameBody {
     name: String,
 }
 
+#[derive(Deserialize)]
+struct AddMatBody {
+    spec: ops::MaterialSpec,
+}
+
+#[derive(Deserialize)]
+struct EditMatBody {
+    id: String,
+    spec: ops::MaterialSpec,
+}
+
+#[derive(Deserialize)]
+struct CopyMatBody {
+    id: String,
+    name: Option<String>,
+}
+
 /// Resolve a database name to a path inside `dir`, or refuse. Names are file names only: no
-/// separators, no dot-dot, must end in .json (the extension is added when missing).
+/// separators, no dot-dot, must end in .json (the extension is added when missing). The name
+/// `materials.json` belongs to the folder's material database, not to a tool database.
 fn db_path(dir: &Path, name: &str) -> Result<PathBuf, String> {
     let name = name.trim();
     if name.is_empty() || name.contains(['/', '\\', '\0']) || name.contains("..") || name.starts_with('.') {
         return Err(format!("'{name}' is not a usable database name"));
+    }
+    let lower = name.to_ascii_lowercase();
+    let stem = lower.strip_suffix(".json").unwrap_or(&lower);
+    if stem == "materials" {
+        return Err(format!("'{name}' is the folder's material database — the Materials manager owns it, not a tool database"));
     }
     let name = if name.to_ascii_lowercase().ends_with(".json") { name.to_string() } else { format!("{name}.json") };
     Ok(dir.join(name))
@@ -469,12 +558,83 @@ where
     Ok(out)
 }
 
+// ---------------------------------------------------------- materials ----
+
+fn materials_path(dir: &Path) -> PathBuf {
+    dir.join(MATERIALS_FILE)
+}
+
+/// The material database and the fingerprint of the text it was read from.
+fn read_materials(path: &Path) -> Result<(Materials, String), String> {
+    let text = read_text(path)?;
+    Ok((Materials::parse(&text)?, store::fingerprint(&text)))
+}
+
+fn get_materials(dir: &Path) -> Result<(serde_json::Value, String), ApiError> {
+    let path = materials_path(dir);
+    if !path.exists() {
+        return Err(ApiError("404 Not Found", "this folder has no materials.json yet — create one with the starter set".into()));
+    }
+    let (db, tag) = read_materials(&path)?;
+    let value = serde_json::to_value(&db).map_err(|e| format!("the database can't be sent: {e}"))?;
+    Ok((value, tag))
+}
+
+/// The material database's `with_lib`: load, change through `f`, write only when the change
+/// returned Ok — and refuse a page whose version has moved on, rather than overwrite it.
+fn with_materials<F>(dir: &Path, if_match: Option<&str>, f: F) -> ApiResult
+where
+    F: FnOnce(&mut Materials) -> Result<serde_json::Value, String>,
+{
+    let path = materials_path(dir);
+    let _guard = write_lock();
+    let (mut db, current) = read_materials(&path)?;
+    if if_match.is_some_and(|tag| tag != current) {
+        return Err(changed(&path));
+    }
+    let out = f(&mut db)?;
+    store::save_materials(&path, &db)?;
+    Ok(out)
+}
+
+/// Remove a material from the database, and — the cascade — its cutting rows and name-list
+/// entries from every tool database of the folder, which is what makes the removal a removal
+/// rather than a rename: the reply says what went where. The tool databases are saved first, so
+/// a failure part-way leaves the folder where `check` can still see the whole picture.
+fn delete_material(dir: &Path, id: &str, if_match: Option<&str>) -> ApiResult {
+    let mat_path = materials_path(dir);
+    let _guard = write_lock();
+    let (mut db, current) = read_materials(&mat_path)?;
+    if if_match.is_some_and(|tag| tag != current) {
+        return Err(changed(&mat_path));
+    }
+    let id = id.trim();
+    let names: Vec<String> = db.find(id).map(|m| m.names().map(str::to_string).collect()).ok_or_else(|| format!("no material matching '{id}'"))?;
+    let unlinked = ops::mat_delete(&mut db, id)?;
+    let (libs, notes) = coherence::scan_folder(dir, MATERIALS_FILE);
+    let mut rows = 0usize;
+    let mut touched = Vec::new();
+    for (name, mut lib) in libs {
+        let (gone, listed) = ops::drop_material(&mut lib, &names);
+        if gone == 0 && listed.is_empty() {
+            continue;
+        }
+        lib.check()?;
+        store::save(&dir.join(&name), &lib)?;
+        rows += gone;
+        touched.push(serde_json::json!({ "name": name, "rows": gone, "listed": listed }));
+    }
+    store::save_materials(&mat_path, &db)?;
+    Ok(serde_json::json!({ "ok": true, "rows": rows, "dbs": touched, "unlinked": unlinked, "notes": notes }))
+}
+
 fn list_dbs(dir: &Path) -> Result<serde_json::Value, String> {
     let entries = std::fs::read_dir(dir).map_err(|e| format!("{} can't be read: {e}", dir.display()))?;
     let mut names: Vec<String> = entries
         .filter_map(|e| e.ok())
         .map(|e| e.file_name().to_string_lossy().into_owned())
-        .filter(|n| !n.starts_with('.') && n.to_ascii_lowercase().ends_with(".json"))
+        // The material database is not a tool database: the Materials manager owns it.
+        .filter(|n| !n.starts_with('.') && n.to_ascii_lowercase().ends_with(".json") && !n.eq_ignore_ascii_case(MATERIALS_FILE))
         .collect();
     names.sort();
     let dbs: Vec<serde_json::Value> = names

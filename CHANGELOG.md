@@ -12,6 +12,11 @@ release workflow refuses a tag `vX.Y.Z` without a `## X.Y.Z` section.
   keeps a number above Carvepath's 1–40 panel range that it already had (the starter laser's
   T90); a number it would newly take stays within the range. A laser's geometry needs no flutes,
   as Carvepath's check says.
+- A database file's numbers now survive a parse and a save unchanged: `serde_json` gained the
+  `float_roundtrip` feature, which SolidCraft's own workspace already enables. Without it a
+  number SolidCraft writes as `9.524999999999999` (0.375 in × 25.4 mm) parsed back one ULP off —
+  as `9.525` — and a save that changed nothing in the database could still change the file's
+  bytes.
 
 ## 0.1.4
 

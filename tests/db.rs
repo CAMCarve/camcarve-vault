@@ -549,9 +549,9 @@ fn material_manager_add_and_remove() {
 }
 // ------------------------------------------------------- review fixes, Dec 2026 ----
 
-/// tooldb's starter set: the router bits Carvepath 0.2.6's engine seeds, byte for byte, plus the
-/// laser group the host carries. Regenerate it from `starter().to_text()` when the set changes;
-/// this pins the starter byte for byte.
+/// tooldb's starter set: byte for byte what Carvepath 0.5.0's engine `starter().to_text()`
+/// writes — the router bits and the laser group alike. Regenerate it from tooldb's
+/// `starter().to_text()` when the set changes; this pins the starter byte for byte.
 const STARTER_GOLDEN: &str = include_str!("data/carvepath-starter.json");
 
 #[test]

@@ -23,23 +23,26 @@ pub const DEFAULT_GROUP: &str = "Ungrouped";
 
 // ------------------------------------------------------------------ parsing ----
 
-/// A `--cutting` spec as it was typed: the row it gives, and whether the spec gave the laser's
-/// power and passes. An empty field takes Carvepath's default, and on a laser's row the figures
-/// Carvepath gives a new laser's — full power, one pass — but only where the field was really
-/// empty: a power or passes typed as 0 is refused, and the two look alike once both are numbers,
-/// so the typing is kept until the tool's kind says which figures a field takes (the command
-/// line's `laser_figures`, the server's `laser_defaults`).
+/// A `--cutting` spec as it was typed: the row it gives, and whether the spec gave its speed and
+/// the laser's power and passes. An empty field takes Carvepath's default, and on a laser's row
+/// the figures Carvepath gives a new laser's — full power, one pass — but only where the field
+/// was really empty: a power or passes typed as 0 is refused, and the two look alike once both
+/// are numbers, so the typing is kept until the tool's kind says which figures a field takes
+/// (the command line's `laser_figures`, the server's `laser_defaults`). A laser's speed has no
+/// default of its own: the typing says so there, and a row left without it is refused.
 pub struct ParsedCutting {
     pub row: Cutting,
+    pub feed_given: bool,
     pub power_given: bool,
     pub passes_given: bool,
 }
 
 /// One `--cutting` spec: the seven router fields, and — for a laser's row — its power, passes
-/// and air assist after them. Empty fields take Carvepath's defaults. Whether the row can cut is
-/// the tool's kind's question — a laser's speed and power, a router's feeds, speed, pass depth
-/// and stepover — and `add`/`edit` ask it where the kind is known (`new_cutting`), before
-/// anything is written.
+/// and air assist after them. Empty fields take Carvepath's defaults — except a laser's speed,
+/// which has none of its own: `laser_figures` refuses a laser row without it. Whether the row
+/// can cut is the tool's kind's question — a laser's speed and power, a router's feeds, speed,
+/// pass depth and stepover — and `add`/`edit` ask it where the kind is known (`new_cutting`),
+/// before anything is written.
 pub fn parse_cutting(spec: &str) -> Result<ParsedCutting, String> {
     let fields: Vec<&str> = spec.split(',').map(|f| f.trim()).collect();
     if fields.len() > 10 {
@@ -80,7 +83,8 @@ pub fn parse_cutting(spec: &str) -> Result<ParsedCutting, String> {
         },
         // Given: the spec holds the field and it is not empty. A field left out or emptied
         // takes the tool's kind's figures; a field given as 0 is the user's own number, to be
-        // refused rather than changed.
+        // refused rather than changed. A laser's speed has no figures of its own to take.
+        feed_given: fields.get(5).is_some_and(|s| !s.is_empty()),
         power_given: fields.get(7).is_some_and(|s| !s.is_empty()),
         passes_given: fields.get(8).is_some_and(|s| !s.is_empty()),
     })
@@ -240,10 +244,11 @@ fn check_new_numbers(lib: &Library, own_id: Option<&str>, before: &[Number], aft
 /// passes stay within the 1 to 100 Carvepath's tool commands take; a cutter's passes are left as
 /// the file has them, for a cutter that holds more than 100 from its time as a laser is still a
 /// cutter's row to edit. A field left empty took Carvepath's figure at the door (the command
-/// line's `laser_figures`, the server's `laser_defaults`), so a laser row's 0 for power or
-/// passes here was typed: an entered value is never changed without approval, nor saved as a
-/// different one. A row the tool already carried is left untouched: a file's own numbers are for
-/// its user to change, and a page that sends a row back as it is never fails on it.
+/// line's `laser_figures`, the server's `laser_defaults`) — except a laser's speed, which is
+/// refused there — so a laser row's 0 for power or passes here was typed: an entered value is
+/// never changed without approval, nor saved as a different one. A row the tool already carried
+/// is left untouched: a file's own numbers are for its user to change, and a page that sends a
+/// row back as it is never fails on it.
 fn new_cutting(kind: ToolKind, before: &[Cutting], rows: &[Cutting]) -> Result<Vec<Cutting>, String> {
     let mut out = rows.to_vec();
     for c in out.iter_mut().filter(|c| !before.contains(c)) {

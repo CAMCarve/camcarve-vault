@@ -3,12 +3,17 @@
 tooldb manages Carvepath tool database files. Each release's notes are its section here: the
 release workflow refuses a tag `vX.Y.Z` without a `## X.Y.Z` section.
 
-## Unreleased
+## 0.2.0
 
-- The starter set carries the laser group the host seeds: `tooldb init` and the page's new
-  database make a starter with the router bits Carvepath 0.2.6 mirrors plus the engine's laser
-  tool — the xTool D1 Pro 10 W at T90, its rows carrying power, passes and air assist — so a new
-  database starts from the lasers the host's starter carries instead of adding them by hand.
+- Parity re-checked against Carvepath 0.5.0's engine, and the docs corrected to what it ships:
+  the starter set — bits and laser — is byte for byte what the engine's own `starter()` writes
+  (Carvepath's starter has carried its laser since 0.3.0), the schema mirrors its `library.rs`
+  field for field, the Use section matches the CLI down to copy's `--machine`, and the Guarantees
+  tell the truth about laser rows and about the material database.
+- The starter set carries the laser group Carvepath's own starter has carried since 0.3.0:
+  `tooldb init` and the page's new database make a starter with the router bits and the laser
+  alike — the xTool D1 Pro 10 W at T90, its rows carrying power, passes and air assist — so a
+  new database starts from Carvepath's lasers instead of adding them by hand.
 - Tool numbers run 1 to 9999, the range the host's engine takes: the old 1–40 cap was Carvepath's
   panel range, stricter than the host's — the engine's own laser tool carries T90. `add`, `edit`
   and the page's number editor take the host's whole range and refuse what falls outside it (0 and
@@ -24,15 +29,14 @@ release workflow refuses a tag `vX.Y.Z` without a `## X.Y.Z` section.
   name-list entries with it in every tool database of the folder, and says how many went where.
   `tooldb check` reads the folder's material database when there is one and reports where the files
   disagree: cutting rows no database material answers, materials no tool holds cutting data for,
-  and each database's material list against the database's entries. Nothing about what Carvepath
-  reads changes — the library's name list and cutting rows remain its interface.
+  and each database's material list against the database's entries. What Carvepath reads keeps
+  its shape — the library's name list and cutting rows remain its interface; the material
+  database is SolidCraft's, managed beside the tool databases.
 - Laser tools: `laser` is the eighth kind, and a cutting row carries `power_pct`, `passes` and
   `air_assist` as Carvepath 0.3.0 and later write them. The web UI offers Laser as a kind, and
   its Save carries back the fields its form does not show — a laser's power, passes and air
-  assist, and anything a newer version adds — so a laser no longer saves as an end mill. A tool
-  keeps a number above Carvepath's 1–40 panel range that it already had (the starter laser's
-  T90); a number it would newly take stays within the range. A laser's geometry needs no flutes,
-  as Carvepath's check says.
+  assist, and anything a newer version adds — so a laser no longer saves as an end mill. A
+  laser's geometry needs no flutes, as Carvepath's check says.
 - The editing surface carries the laser fields: `add` and `edit`'s `--cutting` takes a laser row's
   power, passes and air assist as three more fields after the router's, and `show` lists a laser
   row's speed, power, passes and air assist under the same `cutting data:` heading a cutter gets.
@@ -42,7 +46,9 @@ release workflow refuses a tag `vX.Y.Z` without a `## X.Y.Z` section.
   above 0 and its power above 0 and at most 100, where a router row still needs its speed, feed
   and pass depth.
 - A laser's row takes the figures Carvepath gives a new laser's where a field was left empty:
-  full power, one pass. Passes run from 1 to 100 in Carvepath's tool commands: a row newly given
+  full power, one pass. A laser's speed has no such figure: a row left without its speed is
+  refused, on the command line and over HTTP alike — the router's default feed is three to five
+  times a laser's speed. Passes run from 1 to 100 in Carvepath's tool commands: a row newly given
   more is refused, one already in the file stays and earns a warning from `check`. The command
   line refuses a laser's power, passes and air assist on a cutter's row; the page keeps them when
   a laser becomes a cutter, so switching back restores them, and `edit --kind` on a laser says

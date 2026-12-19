@@ -316,16 +316,21 @@ fn from_value<T: serde::de::DeserializeOwned>(v: serde_json::Value) -> Result<T,
 /// Carvepath gives a new laser's, and the same reason the command line's `laser_figures` gives
 /// them. A field the body gives as 0 stays 0 for the row's own check to refuse: the page always
 /// sends numbers, so a 0 from it is the user's own, and an entered value is never changed
-/// without approval. A cutter's rows are not touched — `new_cutting` judges a cutter's passes by
-/// nothing, and the page keeps a laser's fields when a laser becomes a cutter.
-fn laser_defaults(spec: &mut serde_json::Value) {
-    let Some(rows) = spec.get_mut("cutting").and_then(|c| c.as_array_mut()) else { return };
+/// without approval. A laser's speed has no such figure: a row the body left without one is
+/// refused here, for a router's default feed is no laser's speed. A cutter's rows are not
+/// touched — `new_cutting` judges a cutter's passes by nothing, and the page keeps a laser's
+/// fields when a laser becomes a cutter.
+fn laser_defaults(spec: &mut serde_json::Value) -> Result<(), String> {
+    let Some(rows) = spec.get_mut("cutting").and_then(|c| c.as_array_mut()) else { return Ok(()) };
     for row in rows {
-        if let Some(obj) = row.as_object_mut() {
-            obj.entry("power_pct").or_insert(serde_json::json!(100.0));
-            obj.entry("passes").or_insert(serde_json::json!(1));
+        let Some(obj) = row.as_object_mut() else { continue };
+        if !obj.contains_key("feed") {
+            return Err("a laser's row needs its speed — a row left without one is refused, for a router's default feed is no laser's speed".into());
         }
+        obj.entry("power_pct").or_insert(serde_json::json!(100.0));
+        obj.entry("passes").or_insert(serde_json::json!(1));
     }
+    Ok(())
 }
 
 fn route(dir: &Path, req: &Request, segs: &[&str]) -> ApiResult {
@@ -364,7 +369,7 @@ fn route(dir: &Path, req: &Request, segs: &[&str]) -> ApiResult {
                     .or_else(|| lib.find(&b.id, "").map(|t| t.geometry.kind))
                     .unwrap_or(ToolKind::EndMill);
                 if kind == ToolKind::Laser {
-                    laser_defaults(&mut b.spec);
+                    laser_defaults(&mut b.spec)?;
                 }
                 let spec: ToolSpec = from_value(std::mem::take(&mut b.spec))?;
                 ops::edit(lib, &b.id, "", &spec).map(|_| ok())
@@ -376,7 +381,7 @@ fn route(dir: &Path, req: &Request, segs: &[&str]) -> ApiResult {
             // is a cutter's, as in ops::add.
             let kind = v.get("kind").and_then(|k| serde_json::from_value::<ToolKind>(k.clone()).ok()).unwrap_or(ToolKind::EndMill);
             if kind == ToolKind::Laser {
-                laser_defaults(&mut v);
+                laser_defaults(&mut v)?;
             }
             let spec: ToolSpec = from_value(v)?;
             with_lib(dir, name, if_match, |lib| ops::add(lib, &spec).map(|id| serde_json::json!({ "id": id })))

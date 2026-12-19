@@ -6,8 +6,9 @@ database in the browser, from a terminal, or from a script — without SolidCraf
 
 The files are interchangeable: a database written here opens in Carvepath's Tool Database panel,
 and one written there opens here, byte for byte. The starter set produced by `tooldb init` is
-Carvepath's starter set — the router bits byte for byte — plus the laser group the host seeds,
-the engine's laser tool as the engine writes it.
+Carvepath's starter set, byte for byte — the router bits and the laser group alike, the very
+bytes Carvepath 0.5.0's engine writes for its own starter (which has carried the laser since
+0.3.0).
 
 ## Build
 
@@ -72,13 +73,14 @@ is native-only; the wasm build keeps the CLI, since wasm has no sockets to serve
 ## Use
 
 ```
-tooldb init    [FILE] [--empty] [--force]     make a new database (the starter set — router bits and the host's laser — or --empty)
+tooldb init    [FILE] [--empty] [--force]     make a new database (Carvepath's starter set, or --empty)
 tooldb list    [FILE] [--group G] [--machine M] [--json]
 tooldb show    [FILE] KEY [--machine M]       one tool in full, with its raw JSON
 tooldb add     [FILE] --name NAME [options]   add a tool
 tooldb edit    [FILE] KEY [options]           change a tool; only the options you give change
 tooldb delete  [FILE] KEY [--machine M]       remove a tool
-tooldb copy    [FILE] KEY [--as NAME] [--group G]   default "NAME copy", in the original's group
+tooldb copy    [FILE] KEY [--as NAME] [--group G] [--machine M]
+                                              default "NAME copy", in the original's group
 tooldb import  [FILE] OTHER.json [--group G]  merge another database in
 tooldb import  [FILE] TOOLS.vtdb [--group G] [--machine M]
                                               merge a Vectric tool database in (see below)
@@ -164,8 +166,9 @@ databases:
   tool holds cutting data for, and each database's top-level `materials` name list against the
   database's entries, in both directions.
 
-Nothing about what Carvepath reads changes: the library's name list and cutting rows remain its
-interface; the material database is SolidCraft's.
+What Carvepath reads keeps its shape: the library's name list and cutting rows remain its
+interface, and Carvepath needs nothing from the material database, which is SolidCraft's. The
+removal described above is the one action here that edits the tool databases themselves.
 
 ## Vectric tool databases
 
@@ -198,8 +201,9 @@ the wasm build imports too.
 ## Guarantees
 
 - **Carvepath's checks run before every write.** Anything the plugin would refuse — duplicate ids,
-  empty names, zero or NaN diameters, zero feeds — is caught here first, and a refused operation
-  never touches the file.
+  empty names, zero or NaN diameters, zero feeds, a laser row without its speed, or with a power
+  not above 0 or not at most 100 — is caught here first, and a refused operation never touches
+  the file.
 - **tooldb makes nothing Carvepath would quietly get wrong**, though Carvepath itself accepts it:
   - V-bit and tapered ball nose angles above 0° and below 180°; drill points above 0°, at most
     180°;
@@ -209,7 +213,11 @@ the wasm build imports too.
     ball tip's diameter, as Carvepath 0.2.5 and later read it);
   - one tool per name (a copy is "NAME copy", an import "NAME (imported)"), and one tool per
     number on each machine — numbers run 1 to 9999, the range the host's engine takes (a copy
-    takes the next free number; an import leaves taken ones off).
+    takes the next free number; an import leaves taken ones off);
+  - a laser's passes within 1 to 100, the range Carvepath's tool commands take: a row newly given
+    outside it is refused, one already in a file stays and earns a warning from `check`. A laser
+    needs no flutes, and its row no rpm, plunge or pass depth — Carvepath's own check asks a
+    laser's row only for its speed and its power.
 
   Problems already in a file are left alone until you change that part of the tool, so a file
   Carvepath wrote never becomes uneditable here; `tooldb check` lists them as warnings.
@@ -220,10 +228,17 @@ the wasm build imports too.
   existing file without `--force`.
 - **Fields tooldb doesn't know are kept.** If a newer Carvepath adds fields, a save here writes
   them back unchanged instead of dropping them.
+- **Carvepath's format never changes.** What Carvepath reads is the library file — its material
+  name list and cutting rows — and that shape is unchanged; Carvepath needs nothing from the
+  folder's `materials.json`, which is SolidCraft's file, managed beside the tool databases, and
+  `check` reports where the two disagree (see [Materials](#materials)). The one action that edits
+  the tool databases themselves is removing a material in the Materials manager: its cutting rows
+  and name-list entries go with it in every database of the folder.
 - **Output shape matches Carvepath exactly**: pretty JSON, no trailing newline, same field names,
   same defaults, same id scheme (`6-mm-upcut`, then `-2`, …). Verified byte-for-byte against
-  carvepath 0.2.4's engine in both directions, and the laser fields carvepath 0.3.0 and later add
-  against the engine's own source.
+  carvepath 0.2.4's engine in both directions, the laser fields carvepath 0.3.0 and later add
+  against the engine's own source, and the whole starter set — bits and laser — against
+  carvepath 0.5.0's engine.
 
 ## The format, and why it is duplicated
 
@@ -267,9 +282,10 @@ cargo clippy --all-targets -- -D warnings
 ```
 
 `tests/db.rs` pins the format against a hand-written Carvepath file, and the starter set byte
-for byte against `tests/data/carvepath-starter.json` (regenerate it from tooldb's
-`starter().to_text()` when the set changes — the bits mirror Carvepath's engine, and the laser
-group is the addition). `tests/cli.rs` drives the actual binary; `tests/server.rs` drives the web API over
+for byte against `tests/data/carvepath-starter.json` — it is byte for byte what Carvepath 0.5.0's
+engine `starter().to_text()` writes, bits and laser alike (regenerate it from tooldb's
+`starter().to_text()` when the set changes, and re-check it against the engine's). `tests/cli.rs`
+drives the actual binary; `tests/server.rs` drives the web API over
 real sockets, cross-site and oversized requests and stale saves included.
 
 ## Releases

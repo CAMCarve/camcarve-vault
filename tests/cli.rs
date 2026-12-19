@@ -455,6 +455,48 @@ fn a_lasers_power_and_passes_typed_as_zero_are_refused_not_given_the_figures() {
     assert!(out.contains("\"power_pct\": 100") && out.contains("\"passes\": 1"), "{out}");
 }
 
+#[test]
+fn a_laser_row_left_without_a_speed_is_refused_not_given_the_routers_default() {
+    let t = Temp::new("laser-nospeed");
+    t.run(&["init", "shop.json"]);
+
+    // The review's case: the speed field left empty, power and passes given. A cutter's row
+    // takes Carvepath's default feed there, but a laser's is refused — the router's default is
+    // three to five times a laser's speed, and a row saved at it would cut wrong.
+    let (ok, _, err) = t.run(&["add", "shop.json", "--name", "a", "--kind", "laser", "--diameter", "0.1", "--cutting", "MDF,,,,,,,50,1"]);
+    assert!(!ok);
+    assert!(err.contains("needs its speed"), "{err}");
+
+    // `edit` refuses it too: the tool's kind before the edit says the tool is a laser's.
+    let (ok, _, err) =
+        t.run(&["add", "shop.json", "--name", "b", "--kind", "laser", "--diameter", "0.1", "--cutting", "MDF,My laser,,,,300,,100,2,yes"]);
+    assert!(ok, "{err}");
+    let (ok, _, err) = t.run(&["edit", "shop.json", "b", "--cutting", "MDF,,,,,,,50,1"]);
+    assert!(!ok);
+    assert!(err.contains("needs its speed"), "{err}");
+
+    // A cutter's row left without its feed still takes the default — the refusal is a laser's.
+    let (ok, _, err) = t.run(&["add", "shop.json", "--name", "cutter", "--cutting", "MDF"]);
+    assert!(ok, "{err}");
+    let (ok, out, _) = t.run(&["show", "shop.json", "cutter"]);
+    assert!(ok);
+    assert!(out.contains("\"feed\": 1000"), "{out}");
+
+    // The refusals added and changed nothing: "b" still holds the row it was given.
+    let db: serde_json::Value = serde_json::from_str(&t.read("shop.json")).expect("json");
+    let names: Vec<&str> = db["groups"]
+        .as_array()
+        .expect("groups")
+        .iter()
+        .flat_map(|g| g["tools"].as_array().expect("tools").iter())
+        .map(|t| t["name"].as_str().expect("name"))
+        .collect();
+    assert!(!names.contains(&"a"), "{names:?}");
+    let (ok, out, _) = t.run(&["show", "shop.json", "b"]);
+    assert!(ok);
+    assert!(out.contains("\"feed\": 300"), "{out}");
+}
+
 // ------------------------------------------------------------- materials ----
 
 #[test]

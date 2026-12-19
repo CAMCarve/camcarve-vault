@@ -539,16 +539,25 @@ fn cmd_show(cli: &Cli) -> Result<ExitCode, String> {
 
 /// The laser's figures where a `--cutting` field was left empty or absent: full power, one
 /// pass — the figures Carvepath gives a new laser's, and the same reason the server's
-/// `laser_defaults` gives them over HTTP. Only an empty field takes them: a power or passes
-/// typed as 0 is left for the row's own check to refuse, for an entered value is never changed
-/// without approval — and 0 and empty look alike once both are numbers, which is why
-/// `parse_cutting` keeps the typing this far. A cutter's rows are not touched: its laser fields
-/// must be zero for `reject_laser_fields` to let the spec through.
+/// `laser_defaults` gives them over HTTP. A laser's speed has no such figure: a row left
+/// without one is refused here, for the router's default feed is three to five times a
+/// laser's speed and a row saved at it would cut wrong. Only an empty field takes the
+/// laser's figures: a power or passes typed as 0 is left for the row's own check to refuse,
+/// for an entered value is never changed without approval — and 0 and empty look alike once
+/// both are numbers, which is why `parse_cutting` keeps the typing this far. A cutter's rows
+/// are not touched: its laser fields must be zero for `reject_laser_fields` to let the spec
+/// through.
 fn laser_figures(kind: ToolKind, rows: Vec<ops::ParsedCutting>) -> Result<Vec<Cutting>, String> {
     rows.into_iter()
         .map(|p| {
             let mut c = p.row;
             if kind == ToolKind::Laser {
+                if !p.feed_given {
+                    return Err(format!(
+                        "cutting data for {}: a laser's row needs its speed — an empty field would take a router's default feed, which is no laser's speed",
+                        ops::or_any(&c.material)
+                    ));
+                }
                 if !p.power_given {
                     c.power_pct = 100.0;
                 }

@@ -114,10 +114,10 @@ fn check_catches_what_carvepath_would_refuse() {
 }
 
 #[test]
-fn starter_matches_carvepaths_starter() {
+fn the_starter_set_holds_the_bits_and_a_laser() {
     let lib = starter();
     assert!(lib.check().is_ok(), "the starter set must pass its own checks");
-    assert_eq!(lib.tool_count(), 12);
+    assert_eq!(lib.tool_count(), 13);
     assert_eq!(lib.machines, vec!["My router".to_string()]);
     assert_eq!(lib.materials.len(), 5);
     // Ids follow carvepath's scheme: lower-case, dashes, unique.
@@ -125,12 +125,27 @@ fn starter_matches_carvepaths_starter() {
     assert!(ids.iter().all(|id| id.chars().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-')));
     let unique: std::collections::BTreeSet<_> = ids.iter().collect();
     assert_eq!(unique.len(), ids.len());
-    // Numbers run 1..=12 on the one machine, in list order.
+    // Numbers run 1..=12 on the one machine, in list order, and the laser holds its T90.
     let numbers: Vec<u32> = lib.tools().map(|(_, t)| t.number_on("My router").expect("numbered")).collect();
-    assert_eq!(numbers, (1..=12).collect::<Vec<_>>());
+    assert_eq!(numbers, (1..=12).chain([90]).collect::<Vec<_>>());
     // The tapered ball nose keeps its exact tip radius.
     let tbn = lib.find("1/16 in tapered ball nose", "").expect("found");
     assert!((tbn.geometry.tip_radius - 0.79375).abs() < 1e-12);
+}
+
+#[test]
+fn the_starter_laser_is_the_engine_s_laser_tool() {
+    // The host seeds a laser with its starter set: the starter's Lasers group holds the
+    // engine's laser tool exactly — the golden `carvepath-laser.json` is it as the engine
+    // writes it, id, geometry, rows with their defaults, units and number alike — and its
+    // number sits inside the range the host takes, where the old 40 cap put it outside.
+    let golden = Library::parse(CARVEPATH_LASER).expect("parse");
+    let (_, laser) = golden.tools().next().expect("the golden's one tool");
+    let lib = starter();
+    let lasers = lib.groups.iter().find(|g| g.name == "Lasers").expect("a Lasers group");
+    assert_eq!(lasers.tools.len(), 1);
+    assert_eq!(lasers.tools[0], *laser);
+    assert!(laser.number_on("My router").expect("numbered") <= ops::MAX_TOOL_NUMBER);
 }
 
 #[test]
@@ -453,9 +468,9 @@ fn import_gives_colliding_tools_new_ids() {
     let mut target = starter();
     let source = starter();
     let report = ops::import(&mut target, &source, None).expect("import");
-    assert_eq!(report.added, 12);
-    assert_eq!(report.renamed, 12, "every starter id is already taken");
-    assert_eq!(target.tool_count(), 24);
+    assert_eq!(report.added, 13);
+    assert_eq!(report.renamed, 13, "every starter id is already taken");
+    assert_eq!(target.tool_count(), 26);
     assert!(target.check().is_ok());
     // Materials and machines merge without duplicates.
     assert_eq!(target.machines, vec!["My router".to_string()]);
@@ -465,7 +480,7 @@ fn import_gives_colliding_tools_new_ids() {
 fn export_filters_by_group_and_key() {
     let lib = starter();
     let all = ops::export(&lib, "", &[], &[]).expect("whole");
-    assert_eq!(all.tool_count(), 12);
+    assert_eq!(all.tool_count(), 13);
     let by_group = ops::export(&lib, "", &["V-Bits".to_string()], &[]).expect("group");
     assert_eq!(by_group.tool_count(), 2);
     let by_key = ops::export(&lib, "My router", &[], &["T1".to_string()]).expect("key");
@@ -534,16 +549,16 @@ fn material_manager_add_and_remove() {
 }
 // ------------------------------------------------------- review fixes, Dec 2026 ----
 
-/// Carvepath's own starter set, written by `carvepath_engine::library::starter().to_text()` at
-/// carvepath v0.2.6 (researched speeds and feeds). Regenerate it from the engine when Carvepath's starter
-/// changes; this pins tooldb's copy byte for byte.
-const CARVEPATH_STARTER: &str = include_str!("data/carvepath-starter.json");
+/// tooldb's starter set: the router bits Carvepath 0.2.6's engine seeds, byte for byte, plus the
+/// laser group the host carries. Regenerate it from `starter().to_text()` when the set changes;
+/// this pins the starter byte for byte.
+const STARTER_GOLDEN: &str = include_str!("data/carvepath-starter.json");
 
 #[test]
-fn starter_is_byte_identical_to_carvepaths() {
-    assert_eq!(starter().to_text().expect("text"), CARVEPATH_STARTER);
-    let back = Library::parse(CARVEPATH_STARTER).expect("parse");
-    assert_eq!(back.to_text().expect("text"), CARVEPATH_STARTER, "Carvepath's file round-trips unchanged");
+fn the_starter_is_byte_identical_to_its_golden() {
+    assert_eq!(starter().to_text().expect("text"), STARTER_GOLDEN);
+    let back = Library::parse(STARTER_GOLDEN).expect("parse");
+    assert_eq!(back.to_text().expect("text"), STARTER_GOLDEN, "the starter's file round-trips unchanged");
 }
 
 #[test]
@@ -662,10 +677,10 @@ fn copy_names_numbers_and_groups_itself() {
 fn import_keeps_names_and_numbers_unique() {
     let mut lib = starter();
     let report = ops::import(&mut lib, &starter(), None).expect("import");
-    assert_eq!(report.added, 12);
-    assert_eq!(report.renamed, 12);
-    assert_eq!(report.renamed_names, 12);
-    assert_eq!(report.numbers_dropped, 12);
+    assert_eq!(report.added, 13);
+    assert_eq!(report.renamed, 13);
+    assert_eq!(report.renamed_names, 13);
+    assert_eq!(report.numbers_dropped, 13);
     assert!(lib.find("1/4 in end mill (imported)", "").is_some());
     ops::import(&mut lib, &starter(), None).expect("again");
     assert!(lib.find("1/4 in end mill (imported 2)", "").is_some());

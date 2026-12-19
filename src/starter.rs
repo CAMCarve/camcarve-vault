@@ -1,15 +1,17 @@
 //! The starting database: a common set of router bits with cutting data for a hobby router
-//! (1.5 kW, 24,000 rpm spindle), exactly the set Carvepath's Tool Database panel offers when you
-//! make a new database from the starter set. Mirrors `carvepath` 0.2.6's
-//! `carvepath_engine::library::starter()` tool for tool and number for number, so a database made
-//! here is the one Carvepath would have made.
+//! (1.5 kW, 24,000 rpm spindle) — exactly the set Carvepath's Tool Database panel offers when
+//! you make a new database from the starter set, mirroring `carvepath` 0.2.6's
+//! `carvepath_engine::library::starter()` tool for tool and number for number — plus the laser
+//! group the host seeds: the engine's laser tool, number and rows as the engine writes them,
+//! which Carvepath 0.2.6's starter does not have. A database made here is the one Carvepath
+//! would have made for the bits, and the one the host's starter carries for the laser.
 //!
 //! Feeds come from the bit makers' chip loads (Amana, Freud, SpeTool) at or below the low end of their
 //! ranges, with shallower passes and lower speeds for acrylic and aluminium, and drills at
 //! 8,000 rpm. They are starting points: check them against the bit maker's figures and a cut in
 //! scrap before cutting anything precious.
 
-use crate::db::{Cutting, Extra, Geometry, Group, LibTool, Library, Number, ToolKind, VERSION};
+use crate::db::{Cutting, Extra, Geometry, Group, LibTool, Library, Number, ToolKind, Units, VERSION};
 
 const MACHINE: &str = "My router";
 const MATERIALS: [&str; 5] = ["Softwood", "Hardwood", "MDF", "Acrylic", "Aluminium"];
@@ -108,8 +110,8 @@ fn cutting(rows: Rows) -> Vec<Cutting> {
             rpm,
             feed,
             plunge_feed,
-            // The starter laser joins here when the starter refresh lands; router rows
-            // carry no laser fields, and they are omitted on save at these defaults.
+            // Router rows carry no laser fields, and they are omitted on save at these
+            // defaults.
             power_pct: 0.0,
             passes: 0,
             air_assist: false,
@@ -118,7 +120,28 @@ fn cutting(rows: Rows) -> Vec<Cutting> {
         .collect()
 }
 
-/// A new database with the starter set of tools.
+/// The starter laser's rows: one per material it cuts, at the engine's figures — full power,
+/// air assist on, and the speed and passes each material takes.
+fn laser_rows() -> Vec<Cutting> {
+    [("Softwood", 300.0, 2), ("Hardwood", 200.0, 3), ("MDF", 240.0, 3)]
+        .iter()
+        .map(|(material, feed, passes)| Cutting {
+            material: material.to_string(),
+            machine: MACHINE.to_string(),
+            pass_depth: 1.5,
+            stepover: 0.4,
+            rpm: 18000.0,
+            feed: *feed,
+            plunge_feed: 300.0,
+            power_pct: 100.0,
+            passes: *passes,
+            air_assist: true,
+            extra: Extra::new(),
+        })
+        .collect()
+}
+
+/// A new database with the starter set: the router bits and the laser group the host seeds.
 pub fn starter() -> Library {
     let mut lib = Library {
         version: VERSION,
@@ -252,5 +275,23 @@ pub fn starter() -> Library {
         }
         lib.groups.push(g);
     }
+
+    // The laser group the host seeds, after the bits: the engine's laser tool with its number
+    // and rows as the engine writes them. Carvepath 0.2.6's starter has no laser, so this is
+    // the addition; its number, T90, sits inside the range the host takes.
+    let mut laser = LibTool {
+        id: String::new(),
+        name: "xTool D1 Pro 10 W laser".to_string(),
+        notes: "Kerf about 0.1 mm. Speeds for 3 mm sheet at full power: check on scrap. Diode lasers don't cut clear acrylic or metal".to_string(),
+        cutting: laser_rows(),
+        geometry: Geometry { kind: ToolKind::Laser, diameter: 0.1, flutes: 1, ..Geometry::default() },
+        numbers: vec![Number::new(MACHINE, 90)],
+        units: Some(Units::Mm),
+        extra: Extra::new(),
+    };
+    laser.id = lib.fresh_id(&laser.name);
+    let mut lasers = Group { name: "Lasers".to_string(), ..Group::default() };
+    lasers.tools.push(laser);
+    lib.groups.push(lasers);
     lib
 }

@@ -1,10 +1,9 @@
 //! The starting database: a common set of router bits with cutting data for a hobby router
-//! (1.5 kW, 24,000 rpm spindle) — exactly the set Carvepath's Tool Database panel offers when
-//! you make a new database from the starter set, mirroring `carvepath` 0.2.6's
-//! `carvepath_engine::library::starter()` tool for tool and number for number — plus the laser
-//! group the host seeds: the engine's laser tool, number and rows as the engine writes them,
-//! which Carvepath 0.2.6's starter does not have. A database made here is the one Carvepath
-//! would have made for the bits, and the one the host's starter carries for the laser.
+//! (1.5 kW, 24,000 rpm spindle), plus the laser group Carvepath's starter carries — exactly the
+//! set Carvepath's Tool Database panel offers when you make a new database from the starter set,
+//! mirroring `carvepath` 0.5.0's `carvepath_engine::library::starter()` tool for tool and number
+//! for number, byte for byte (Carvepath's starter has carried its laser since 0.3.0). A database
+//! made here is the one Carvepath would have made.
 //!
 //! Feeds come from the bit makers' chip loads (Amana, Freud, SpeTool) at or below the low end of their
 //! ranges, with shallower passes and lower speeds for acrylic and aluminium, and drills at
@@ -141,7 +140,7 @@ fn laser_rows() -> Vec<Cutting> {
         .collect()
 }
 
-/// A new database with the starter set: the router bits and the laser group the host seeds.
+/// A new database with the starter set: the router bits and the laser group Carvepath's starter carries.
 pub fn starter() -> Library {
     let mut lib = Library {
         version: VERSION,
@@ -276,9 +275,9 @@ pub fn starter() -> Library {
         lib.groups.push(g);
     }
 
-    // The laser group the host seeds, after the bits: the engine's laser tool with its number
-    // and rows as the engine writes them. Carvepath 0.2.6's starter has no laser, so this is
-    // the addition; its number, T90, sits inside the range the host takes.
+    // The laser group Carvepath's starter carries, after the bits: the engine's laser tool with
+    // its number and rows as the engine writes them (its starter has carried the laser since
+    // 0.3.0). Its number, T90, sits inside the range the host takes.
     let mut laser = LibTool {
         id: String::new(),
         name: "xTool D1 Pro 10 W laser".to_string(),

@@ -1,6 +1,6 @@
 //! The Carvepath tool database file format.
 //!
-//! This mirrors, field for field and default for default, what Carvepath 0.2.4's engine writes
+//! This mirrors, field for field and default for default, what Carvepath 0.5.0's engine writes
 //! and reads (`carvepath` repo, `crates/engine/src/library.rs`, plus the `ToolKind` and
 //! `JobUnits` enums in `ops.rs` and `setup.rs`). A file written here opens in Carvepath's Tool
 //! Database panel, and vice versa. If Carvepath ever changes the format, this is the file to

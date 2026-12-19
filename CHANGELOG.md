@@ -3,8 +3,13 @@
 tooldb manages Carvepath tool database files. Each release's notes are its section here: the
 release workflow refuses a tag `vX.Y.Z` without a `## X.Y.Z` section.
 
-## Unreleased
+## 0.2.0
 
+- Parity re-checked against Carvepath 0.5.0's engine, and the docs corrected to what it ships:
+  the starter set — bits and laser — is byte for byte what the engine's own `starter()` writes
+  (Carvepath's starter has carried its laser since 0.3.0), the schema mirrors its `library.rs`
+  field for field, the Use section matches the CLI down to copy's `--machine`, and the Guarantees
+  tell the truth about laser rows and about the material database.
 - The starter set carries the laser group the host seeds: `tooldb init` and the page's new
   database make a starter with the router bits Carvepath 0.2.6 mirrors plus the engine's laser
   tool — the xTool D1 Pro 10 W at T90, its rows carrying power, passes and air assist — so a new

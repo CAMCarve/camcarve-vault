@@ -299,6 +299,162 @@ fn import_a_vectric_database_onto_my_machine() {
     assert!(!ok && err.contains("--machine"), "{err}");
 }
 
+// --------------------------------------------------------------- lasers ----
+
+#[test]
+fn a_laser_tool_can_be_added_edited_and_shown() {
+    let t = Temp::new("laser");
+    t.run(&["init", "shop.json"]);
+
+    // A laser's row: feed is its speed, and the three fields after the router's carry its
+    // power, passes and air assist. A laser needs no flutes.
+    let (ok, out, err) = t.run(&[
+        "add",
+        "shop.json",
+        "--name",
+        "10 W laser",
+        "--kind",
+        "laser",
+        "--diameter",
+        "0.1",
+        "--flutes",
+        "0",
+        "--cutting",
+        "MDF,My laser,,,,300,,100,2,yes",
+    ]);
+    assert!(ok, "{err}");
+    assert!(out.contains("added"), "{out}");
+
+    // A row with rpm and plunge at 0 — which Carvepath's laser branch accepts, needing only
+    // the speed and the power — is accepted too.
+    let (ok, _, err) =
+        t.run(&["add", "shop.json", "--name", "diode", "--kind", "laser", "--diameter", "0.1", "--cutting", "MDF,My laser,,0.4,0,240,,80,3,no"]);
+    assert!(ok, "{err}");
+
+    // A row left without power or passes takes the figures Carvepath gives a new laser's:
+    // full power, one pass. Speed has no such default — a row without it is still refused.
+    let (ok, _, err) = t.run(&["add", "shop.json", "--name", "diode2", "--kind", "laser", "--diameter", "0.1", "--cutting", "MDF,My laser,,,,300"]);
+    assert!(ok, "{err}");
+    let (ok, out, err) = t.run(&["show", "shop.json", "diode2"]);
+    assert!(ok, "{err}");
+    assert!(out.contains("\"power_pct\": 100"), "{out}");
+    assert!(out.contains("\"passes\": 1"), "{out}");
+    let (ok, _, err) =
+        t.run(&["add", "shop.json", "--name", "speedless", "--kind", "laser", "--diameter", "0.1", "--cutting", "MDF,My laser,,,18000,0"]);
+    assert!(!ok);
+    assert!(err.contains("a laser needs a speed above 0"), "{err}");
+
+    // The same row on a router is still judged by the router's rules: rpm 0 is refused.
+    let (ok, _, err) = t.run(&["add", "shop.json", "--name", "router", "--cutting", "MDF,M,,,0,1000,300"]);
+    assert!(!ok);
+    assert!(err.contains("feeds, speed and pass depth must be above 0"), "{err}");
+
+    // show lists what a laser row carries: speed, power, passes and air assist — not the
+    // rpm, plunge and pass depth a laser does not use (the JSON below the table carries the
+    // row whole either way).
+    let (ok, out, err) = t.run(&["show", "shop.json", "10 W laser"]);
+    assert!(ok, "{err}");
+    assert!(out.contains("cutting data:"), "the laser's rows get the same heading as a cutter's:\n{out}");
+    assert!(out.contains("speed"), "{out}");
+    assert!(out.contains("power %"), "{out}");
+    assert!(out.contains("passes"), "{out}");
+    assert!(out.contains("air"), "{out}");
+    assert!(!out.contains("pass/mm"), "the table is the laser's, not the router's:\n{out}");
+    assert!(out.contains("\"power_pct\": 100"), "{out}");
+    assert!(out.contains("\"passes\": 2"), "{out}");
+    assert!(out.contains("\"air_assist\": true"), "{out}");
+
+    // edit replaces the rows with a new power; air assist off is omitted on save, as at
+    // every level of the format.
+    let (ok, _, err) = t.run(&["edit", "shop.json", "10 W laser", "--cutting", "MDF,My laser,,,,300,,60,1,no"]);
+    assert!(ok, "{err}");
+    let (ok, out, _) = t.run(&["show", "shop.json", "10 W laser"]);
+    assert!(ok);
+    assert!(out.contains("\"power_pct\": 60"), "{out}");
+    assert!(out.contains("\"passes\": 1"), "{out}");
+    assert!(!out.contains("air_assist"), "{out}");
+}
+
+#[test]
+fn laser_fields_are_refused_on_a_cutter_and_the_switch_is_announced() {
+    let t = Temp::new("laser-fields");
+    t.run(&["init", "shop.json"]);
+
+    // Power, passes and air assist are a laser's fields: the command line refuses them on a
+    // cutter's row rather than saving numbers the tool can never use. The page keeps them
+    // when a laser becomes a cutter — that save does not come through the command line.
+    let (ok, _, err) = t.run(&["add", "shop.json", "--diameter", "6", "--cutting", "MDF,,1,0.4,18000,1000,300,80,3,yes"]);
+    assert!(!ok);
+    assert!(err.contains("a laser's row"), "{err}");
+    let (ok, _, err) = t.run(&["edit", "shop.json", "1/4 in end mill", "--cutting", "MDF,,1,0.4,18000,1000,300,,2"]);
+    assert!(!ok);
+    assert!(err.contains("a laser's row"), "{err}");
+
+    // Passes run from 1 to 100 in Carvepath's tool commands: a row newly given more is
+    // refused here too, in the same words the server and the page use.
+    let (ok, _, err) =
+        t.run(&["add", "shop.json", "--name", "spin", "--kind", "laser", "--diameter", "0.1", "--cutting", "MDF,,,,,300,,100,4000000000"]);
+    assert!(!ok);
+    assert!(err.contains("passes run from 1 to 100"), "{err}");
+
+    // Switching a laser to a cutter keeps the rows — their router numbers are the figures a
+    // laser's row carries by default — and says so, for the user to check them.
+    let (ok, _, err) =
+        t.run(&["add", "shop.json", "--name", "hybrid", "--kind", "laser", "--diameter", "0.1", "--cutting", "MDF,,,,,300,,100,2,yes"]);
+    assert!(ok, "{err}");
+    let (ok, out, err) = t.run(&["edit", "shop.json", "hybrid", "--kind", "end_mill"]);
+    assert!(ok, "{err}");
+    assert!(out.contains("router numbers"), "{out}");
+    let (ok, out, _) = t.run(&["show", "shop.json", "hybrid"]);
+    assert!(ok);
+    assert!(out.contains("pass/mm"), "the table is the cutter's now:\n{out}");
+}
+
+#[test]
+fn a_lasers_power_and_passes_typed_as_zero_are_refused_not_given_the_figures() {
+    let t = Temp::new("laser-zero");
+    t.run(&["init", "shop.json"]);
+
+    // The review's case: a power typed as 0 is the user's own number, and is refused — it is
+    // not saved as the full power a field left empty takes. An entered value is never changed
+    // without approval.
+    let (ok, _, err) = t.run(&["add", "shop.json", "--name", "zero power", "--kind", "laser", "--diameter", "0.1", "--cutting", "MDF,,,,,300,,0,2"]);
+    assert!(!ok);
+    assert!(err.contains("power above 0"), "{err}");
+
+    // Passes typed as 0 likewise — the tool commands take 1 to 100.
+    let (ok, _, err) =
+        t.run(&["add", "shop.json", "--name", "zero passes", "--kind", "laser", "--diameter", "0.1", "--cutting", "MDF,,,,,300,,80,0"]);
+    assert!(!ok);
+    assert!(err.contains("passes run from 1 to 100"), "{err}");
+
+    // Neither refusal added anything.
+    let db: serde_json::Value = serde_json::from_str(&t.read("shop.json")).expect("json");
+    let names: Vec<&str> = db["groups"]
+        .as_array()
+        .expect("groups")
+        .iter()
+        .flat_map(|g| g["tools"].as_array().expect("tools").iter())
+        .map(|t| t["name"].as_str().expect("name"))
+        .collect();
+    assert!(!names.contains(&"zero power") && !names.contains(&"zero passes"), "{names:?}");
+
+    // The figures typed are kept as typed…
+    let (ok, _, err) = t.run(&["add", "shop.json", "--name", "typed", "--kind", "laser", "--diameter", "0.1", "--cutting", "MDF,,,,,300,,80,5"]);
+    assert!(ok, "{err}");
+    let (ok, out, _) = t.run(&["show", "shop.json", "typed"]);
+    assert!(ok);
+    assert!(out.contains("\"power_pct\": 80") && out.contains("\"passes\": 5"), "{out}");
+
+    // …and an edit without --kind still gives the fields left empty the figures Carvepath
+    // gives — the tool's kind before the edit says the tool is a laser's.
+    let (ok, _, err) = t.run(&["edit", "shop.json", "typed", "--cutting", "Birch,,,,,250,,,"]);
+    assert!(ok, "{err}");
+    let (ok, out, _) = t.run(&["show", "shop.json", "typed"]);
+    assert!(ok);
+    assert!(out.contains("\"power_pct\": 100") && out.contains("\"passes\": 1"), "{out}");
+}
+
 // ------------------------------------------------------------- materials ----
 
 #[test]

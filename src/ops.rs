@@ -22,12 +22,29 @@ pub const DEFAULT_GROUP: &str = "Ungrouped";
 
 // ------------------------------------------------------------------ parsing ----
 
-/// One `--cutting` spec: `material,machine,pass_depth,stepover,rpm,feed,plunge_feed`. Trailing
-/// fields may be left empty; each takes the value Carvepath's defaults use.
-pub fn parse_cutting(spec: &str) -> Result<Cutting, String> {
+/// A `--cutting` spec as it was typed: the row it gives, and whether the spec gave the laser's
+/// power and passes. An empty field takes Carvepath's default, and on a laser's row the figures
+/// Carvepath gives a new laser's — full power, one pass — but only where the field was really
+/// empty: a power or passes typed as 0 is refused, and the two look alike once both are numbers,
+/// so the typing is kept until the tool's kind says which figures a field takes (the command
+/// line's `laser_figures`, the server's `laser_defaults`).
+pub struct ParsedCutting {
+    pub row: Cutting,
+    pub power_given: bool,
+    pub passes_given: bool,
+}
+
+/// One `--cutting` spec: the seven router fields, and — for a laser's row — its power, passes
+/// and air assist after them. Empty fields take Carvepath's defaults. Whether the row can cut is
+/// the tool's kind's question — a laser's speed and power, a router's feeds, speed, pass depth
+/// and stepover — and `add`/`edit` ask it where the kind is known (`new_cutting`), before
+/// anything is written.
+pub fn parse_cutting(spec: &str) -> Result<ParsedCutting, String> {
     let fields: Vec<&str> = spec.split(',').map(|f| f.trim()).collect();
-    if fields.len() > 7 {
-        return Err(format!("'{spec}' is not a cutting spec; expected material,machine,pass_depth,stepover,rpm,feed,plunge_feed"));
+    if fields.len() > 10 {
+        return Err(format!(
+            "'{spec}' is not a cutting spec; expected material,machine,pass_depth,stepover,rpm,feed,plunge_feed[,power_pct,passes,air_assist]"
+        ));
     }
     let d = Cutting::default();
     let num = |i: usize, what: &str, def: f64| -> Result<f64, String> {
@@ -36,23 +53,36 @@ pub fn parse_cutting(spec: &str) -> Result<Cutting, String> {
             Some(s) => s.parse::<f64>().map_err(|_| format!("{what} '{s}' is not a number")),
         }
     };
-    let c = Cutting {
-        material: fields.first().copied().unwrap_or("").to_string(),
-        machine: fields.get(1).copied().unwrap_or("").to_string(),
-        pass_depth: num(2, "pass depth", d.pass_depth)?,
-        stepover: num(3, "stepover", d.stepover)?,
-        rpm: num(4, "rpm", d.rpm)?,
-        feed: num(5, "feed", d.feed)?,
-        plunge_feed: num(6, "plunge feed", d.plunge_feed)?,
-        // Laser fields: the CLI grows their flags with the laser editing work; a row built
-        // here is a router row, so they stay at their defaults and are omitted on save.
-        power_pct: d.power_pct,
-        passes: d.passes,
-        air_assist: d.air_assist,
-        extra: Extra::new(),
-    };
-    c.validate().map_err(|e| format!("'{spec}': {e}"))?;
-    Ok(c)
+    let passes = match fields.get(8).copied() {
+        None | Some("") => Ok(d.passes),
+        Some(s) => s.parse::<u32>().map_err(|_| format!("passes '{s}' is not a whole number")),
+    }?;
+    let air_assist = match fields.get(9).copied() {
+        None | Some("") => Ok(d.air_assist),
+        Some(s) if matches!(s.to_ascii_lowercase().as_str(), "yes" | "true" | "1") => Ok(true),
+        Some(s) if matches!(s.to_ascii_lowercase().as_str(), "no" | "false" | "0") => Ok(false),
+        Some(s) => Err(format!("air assist '{s}' is not yes or no")),
+    }?;
+    Ok(ParsedCutting {
+        row: Cutting {
+            material: fields.first().copied().unwrap_or("").to_string(),
+            machine: fields.get(1).copied().unwrap_or("").to_string(),
+            pass_depth: num(2, "pass depth", d.pass_depth)?,
+            stepover: num(3, "stepover", d.stepover)?,
+            rpm: num(4, "rpm", d.rpm)?,
+            feed: num(5, "feed", d.feed)?,
+            plunge_feed: num(6, "plunge feed", d.plunge_feed)?,
+            power_pct: num(7, "power", d.power_pct)?,
+            passes,
+            air_assist,
+            extra: Extra::new(),
+        },
+        // Given: the spec holds the field and it is not empty. A field left out or emptied
+        // takes the tool's kind's figures; a field given as 0 is the user's own number, to be
+        // refused rather than changed.
+        power_given: fields.get(7).is_some_and(|s| !s.is_empty()),
+        passes_given: fields.get(8).is_some_and(|s| !s.is_empty()),
+    })
 }
 
 /// One `--number` spec: `machine,number`. The range is not checked here: `add` and `edit` know
@@ -203,15 +233,28 @@ fn check_new_numbers(lib: &Library, own_id: Option<&str>, before: &[Number], aft
     Ok(())
 }
 
-/// Validate the cutting rows in `rows` that aren't already in `before` unchanged.
-fn check_new_cutting(before: &[Cutting], rows: &[Cutting]) -> Result<(), String> {
-    for c in rows.iter().filter(|c| !before.contains(c)) {
-        c.validate().map_err(|e| format!("cutting data for {}, {}: {e}", or_any(&c.material), or_any(&c.machine)))?;
+/// The cutting rows a tool takes from `rows`, judged before anything is written: the ones it
+/// doesn't already carry in `before` are new. Every new row is judged by the tool's kind: a
+/// laser's speed and power, a router's feeds, speed, pass depth and stepover — and a laser's
+/// passes stay within the 1 to 100 Carvepath's tool commands take; a cutter's passes are left as
+/// the file has them, for a cutter that holds more than 100 from its time as a laser is still a
+/// cutter's row to edit. A field left empty took Carvepath's figure at the door (the command
+/// line's `laser_figures`, the server's `laser_defaults`), so a laser row's 0 for power or
+/// passes here was typed: an entered value is never changed without approval, nor saved as a
+/// different one. A row the tool already carried is left untouched: a file's own numbers are for
+/// its user to change, and a page that sends a row back as it is never fails on it.
+fn new_cutting(kind: ToolKind, before: &[Cutting], rows: &[Cutting]) -> Result<Vec<Cutting>, String> {
+    let mut out = rows.to_vec();
+    for c in out.iter_mut().filter(|c| !before.contains(c)) {
+        c.validate(kind).map_err(|e| format!("cutting data for {}, {}: {e}", or_any(&c.material), or_any(&c.machine)))?;
+        if kind == ToolKind::Laser && !(1..=100).contains(&c.passes) {
+            return Err(format!("cutting data for {}: passes run from 1 to 100 in Carvepath, not {}", or_any(&c.material), c.passes));
+        }
     }
-    Ok(())
+    Ok(out)
 }
 
-fn or_any(s: &str) -> &str {
+pub fn or_any(s: &str) -> &str {
     if s.trim().is_empty() {
         "any"
     } else {
@@ -231,7 +274,7 @@ pub fn add(lib: &mut Library, s: &ToolSpec) -> Result<String, String> {
     let mut g = Geometry::default();
     apply_geometry(&mut g, s)?;
     g.validate()?;
-    check_new_cutting(&[], &s.cutting)?;
+    let cutting = new_cutting(g.kind, &[], &s.cutting)?;
     check_numbers(&[], &s.numbers)?;
     check_new_numbers(lib, None, &[], &s.numbers)?;
     let mut t = LibTool {
@@ -239,7 +282,7 @@ pub fn add(lib: &mut Library, s: &ToolSpec) -> Result<String, String> {
         name: name.to_string(),
         notes: s.notes.clone().unwrap_or_default(),
         geometry: g,
-        cutting: s.cutting.clone(),
+        cutting,
         numbers: s.numbers.clone(),
         units: s.units,
         extra: Extra::new(),
@@ -285,8 +328,7 @@ pub fn edit(lib: &mut Library, key: &str, machine: &str, s: &ToolSpec) -> Result
         t.geometry.validate()?;
     }
     if s.replace_cutting || !s.cutting.is_empty() {
-        check_new_cutting(&before.cutting, &s.cutting)?;
-        t.cutting = s.cutting.clone();
+        t.cutting = new_cutting(t.geometry.kind, &before.cutting, &s.cutting)?;
     }
     check_numbers(&before.numbers, &s.numbers)?;
     if s.replace_numbers {

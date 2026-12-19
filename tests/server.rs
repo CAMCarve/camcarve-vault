@@ -523,6 +523,164 @@ fn the_page_offers_every_kind() {
     }
 }
 
+#[test]
+fn a_lasers_cutting_data_can_be_added_and_edited_over_http() {
+    let dir = temp_dir("laser");
+    let port = start(dir.clone());
+    let (status, body) = req(port, "POST", "/api/new", Some(r#"{"name":"shop.json"}"#));
+    assert_eq!(status, 200, "{body}");
+
+    // A laser tool with a laser row: power, passes and air assist ride in the Cutting, and
+    // the tool needs no flutes.
+    let add = serde_json::json!({
+        "name": "10 W laser", "kind": "laser", "diameter": 0.1, "flutes": 0,
+        "cutting": [{ "material": "MDF", "machine": "My laser", "pass_depth": 1.5, "stepover": 0.4,
+                      "rpm": 18000.0, "feed": 300.0, "plunge_feed": 300.0,
+                      "power_pct": 100.0, "passes": 2, "air_assist": true }],
+    });
+    let (status, _, body) = post(port, "/api/db/shop/add", "Host: localhost\r\nContent-Type: application/json\r\n", &add.to_string());
+    assert_eq!(status, 200, "{body}");
+
+    // A row with rpm and plunge at 0 — which Carvepath's laser branch accepts — is accepted
+    // too, where the router strictness would have refused it.
+    let zeroed = serde_json::json!({
+        "id": "10-w-laser",
+        "spec": { "cutting": [{ "material": "MDF", "machine": "My laser", "pass_depth": 0.0, "stepover": 0.4,
+                                "rpm": 0.0, "feed": 240.0, "plunge_feed": 0.0,
+                                "power_pct": 80.0, "passes": 3, "air_assist": false }], "replace_cutting": true },
+    });
+    let (status, body) = req(port, "PUT", "/api/db/shop/tool", Some(&zeroed.to_string()));
+    assert_eq!(status, 200, "{body}");
+    let lib = get_json(port, "/api/db/shop");
+    let t = find_tool(&lib, "10-w-laser");
+    assert_eq!(t["cutting"][0]["power_pct"], 80.0);
+    assert_eq!(t["cutting"][0]["passes"], 3);
+    assert!(t["cutting"][0].get("air_assist").is_none(), "air assist off is omitted on save");
+
+    // A row left without power or passes takes the figures Carvepath gives a new laser's:
+    // full power, one pass. A row without its speed is still refused, and the file is
+    // untouched by a refusal.
+    let defaulting = serde_json::json!({
+        "id": "10-w-laser",
+        "spec": { "cutting": [{ "material": "MDF", "machine": "My laser", "pass_depth": 1.5, "stepover": 0.4,
+                                "rpm": 18000.0, "feed": 300.0, "plunge_feed": 300.0 }], "replace_cutting": true },
+    });
+    let (status, body) = req(port, "PUT", "/api/db/shop/tool", Some(&defaulting.to_string()));
+    assert_eq!(status, 200, "{body}");
+    let lib = get_json(port, "/api/db/shop");
+    let t = find_tool(&lib, "10-w-laser");
+    assert_eq!(t["cutting"][0]["power_pct"], 100.0, "an empty power takes the host's 100%");
+    assert_eq!(t["cutting"][0]["passes"], 1, "and empty passes the host's 1");
+
+    let speedless = serde_json::json!({
+        "id": "10-w-laser",
+        "spec": { "cutting": [{ "material": "MDF", "machine": "My laser", "pass_depth": 1.5, "stepover": 0.4,
+                                "rpm": 18000.0, "feed": 0.0, "plunge_feed": 300.0,
+                                "power_pct": 100.0, "passes": 2, "air_assist": false }], "replace_cutting": true },
+    });
+    let (status, body) = req(port, "PUT", "/api/db/shop/tool", Some(&speedless.to_string()));
+    assert_eq!(status, 400, "{body}");
+    assert!(body.contains("a laser needs a speed above 0"), "{body}");
+    let lib = get_json(port, "/api/db/shop");
+    assert_eq!(find_tool(&lib, "10-w-laser")["cutting"][0]["power_pct"], 100.0, "the refused edit changed nothing");
+
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn a_lasers_power_and_passes_given_as_zero_are_refused_over_http() {
+    let dir = temp_dir("laser-http-zero");
+    let port = start(dir.clone());
+    let (status, body) = req(port, "POST", "/api/new", Some(r#"{"name":"shop.json"}"#));
+    assert_eq!(status, 200, "{body}");
+
+    // A power the body gives as 0 is the user's own number: refused, not saved as the full
+    // power a field left out takes. The page always sends numbers, so a 0 from it is typed,
+    // and an entered value is never changed without approval.
+    let zero_power = serde_json::json!({
+        "name": "zero power", "kind": "laser", "diameter": 0.1, "flutes": 0,
+        "cutting": [{ "material": "MDF", "machine": "M", "feed": 300.0, "power_pct": 0.0, "passes": 2 }],
+    });
+    let (status, body) = req(port, "POST", "/api/db/shop/add", Some(&zero_power.to_string()));
+    assert_eq!(status, 400, "{body}");
+    assert!(body.contains("power above 0"), "{body}");
+
+    // Passes given as 0 likewise — the tool commands take 1 to 100.
+    let zero_passes = serde_json::json!({
+        "name": "zero passes", "kind": "laser", "diameter": 0.1, "flutes": 0,
+        "cutting": [{ "material": "MDF", "machine": "M", "feed": 300.0, "power_pct": 80.0, "passes": 0 }],
+    });
+    let (status, body) = req(port, "POST", "/api/db/shop/add", Some(&zero_passes.to_string()));
+    assert_eq!(status, 400, "{body}");
+    assert!(body.contains("passes run from 1 to 100"), "{body}");
+
+    // Neither refusal added anything.
+    let lib = get_json(port, "/api/db/shop");
+    assert!(find_tool(&lib, "zero-power").is_null(), "{lib}");
+    assert!(find_tool(&lib, "zero-passes").is_null(), "{lib}");
+
+    // Over an edit too — and the kind is the tool's when the spec does not give one: the row
+    // saved back with a power the user typed as 0 is refused, and the file keeps its figures.
+    let add = serde_json::json!({
+        "name": "kept", "kind": "laser", "diameter": 0.1, "flutes": 0,
+        "cutting": [{ "material": "MDF", "machine": "M", "feed": 300.0, "power_pct": 80.0, "passes": 3 }],
+    });
+    let (status, body) = req(port, "POST", "/api/db/shop/add", Some(&add.to_string()));
+    assert_eq!(status, 200, "{body}");
+    let zeroed = serde_json::json!({
+        "id": "kept",
+        "spec": { "cutting": [{ "material": "MDF", "machine": "M", "feed": 300.0, "power_pct": 0.0, "passes": 3 }], "replace_cutting": true },
+    });
+    let (status, body) = req(port, "PUT", "/api/db/shop/tool", Some(&zeroed.to_string()));
+    assert_eq!(status, 400, "{body}");
+    assert!(body.contains("power above 0"), "{body}");
+    let lib = get_json(port, "/api/db/shop");
+    let t = find_tool(&lib, "kept");
+    assert_eq!(t["cutting"][0]["power_pct"], 80.0, "the refused edit changed nothing");
+    assert_eq!(t["cutting"][0]["passes"], 3);
+
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn a_cutter_keeps_the_passes_it_holds_from_its_laser_days_and_can_be_edited() {
+    let dir = temp_dir("laser-cutter-passes");
+    // A cutter whose rows hold more than 100 passes from its time as a laser — the page keeps
+    // a laser's fields when a laser becomes a cutter, and its save does not go through the
+    // command line's refusal of laser fields on a cutter.
+    let shop = serde_json::json!({
+        "version": 1, "materials": [], "machines": ["M"],
+        "groups": [{
+            "name": "G",
+            "tools": [{
+                "id": "old-laser", "name": "old laser",
+                "geometry": {"kind": "end_mill", "diameter": 6.0, "angle_deg": 90.0, "flutes": 2},
+                "cutting": [
+                    {"material": "MDF", "machine": "M", "pass_depth": 1.5, "stepover": 0.4, "rpm": 18000.0, "feed": 1000.0, "plunge_feed": 300.0, "passes": 150},
+                ],
+                "numbers": [],
+            }],
+        }],
+    });
+    std::fs::write(dir.join("shop.json"), serde_json::to_string_pretty(&shop).expect("json")).expect("write");
+    let port = start(dir.clone());
+
+    // Changing the feed: the row is new, and a cutter's passes are not judged — the range is
+    // the laser's. Before, the edit was refused for passes the page does not show for a cutter.
+    let edited = serde_json::json!({
+        "id": "old-laser",
+        "spec": { "cutting": [{ "material": "MDF", "machine": "M", "pass_depth": 1.5, "stepover": 0.4,
+                                "rpm": 18000.0, "feed": 1200.0, "plunge_feed": 300.0, "passes": 150 }], "replace_cutting": true },
+    });
+    let (status, body) = req(port, "PUT", "/api/db/shop/tool", Some(&edited.to_string()));
+    assert_eq!(status, 200, "{body}");
+    let lib = get_json(port, "/api/db/shop");
+    let t = find_tool(&lib, "old-laser");
+    assert_eq!(t["cutting"][0]["feed"], 1200.0);
+    assert_eq!(t["cutting"][0]["passes"], 150, "the passes ride through, unjudged");
+
+    let _ = std::fs::remove_dir_all(&dir);
+}
 // ------------------------------------------------------- materials, Dec 2026 ----
 
 #[test]
@@ -607,6 +765,32 @@ fn the_materials_manager_over_http() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
+/// The page switches a laser to a cutter and saves the rows back as they are, laser fields
+/// and all: switching back restores them, so the save goes through — the command line's
+/// refusal of laser fields on a cutter does not reach the page, and must not break it.
+#[test]
+fn the_page_switches_a_laser_to_a_cutter_without_losing_its_rows() {
+    let dir = temp_dir("laser-switch");
+    std::fs::write(dir.join("shop.json"), include_str!("data/carvepath-laser.json")).expect("seed");
+    let port = start(dir.clone());
+    let spec = serde_json::json!({
+        "kind": "end_mill",
+        "cutting": [
+            {"material": "Softwood", "machine": "My router", "pass_depth": 1.5, "stepover": 0.4, "rpm": 18000.0, "feed": 300.0, "plunge_feed": 300.0, "power_pct": 100.0, "passes": 2, "air_assist": true},
+        ],
+        "replace_cutting": true,
+    });
+    let (status, reply) = req(port, "PUT", "/api/db/shop/tool", Some(&format!(r#"{{"id":"xtool-d1-pro-10-w-laser","spec":{spec}}}"#)));
+    assert_eq!(status, 200, "{reply}");
+    let lib = get_json(port, "/api/db/shop");
+    let t = find_tool(&lib, "xtool-d1-pro-10-w-laser");
+    assert_eq!(t["geometry"]["kind"], "end_mill");
+    assert_eq!(t["cutting"][0]["power_pct"], 100.0, "the laser fields rode through");
+    assert_eq!(t["cutting"][0]["passes"], 2);
+    assert_eq!(t["cutting"][0]["air_assist"], true);
+
+    let _ = std::fs::remove_dir_all(&dir);
+}
 /// A folder with deliberate gaps: cutting rows naming a database material, its lender's other
 /// name, a name no entry answers, and an empty one — plus name lists that disagree with the
 /// database in both directions.

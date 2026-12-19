@@ -51,8 +51,8 @@ In the browser:
   a new database named after it;
 - create, close, rename (✏ next to the name), and delete databases from the title bar, which
   also shows the open one's name;
-- search the tools, then add, edit, duplicate, and delete — geometry, cutting rows, tool
-  numbers, group, notes, and display units;
+- search the tools, then add, edit, duplicate, and delete — geometry, cutting rows (a laser's
+  power, passes and air assist among them), tool numbers, group, notes, and display units;
 - ⚙ Setup opens a menu of managers, each its own dialog:
   - Tool groups: add empty tool groups, or remove one — its tools move to "Ungrouped", cutters are
     never deleted with a label;
@@ -110,7 +110,7 @@ Tool options (`add`, `edit`):
 | `--angle` | included angle, degrees |
 | `--tip-diameter` / `--tip-radius` / `--corner-radius` | per-kind geometry, mm |
 | `--flutes` / `--flute-length` | flutes; cutting length, mm |
-| `--cutting` | `material,machine,pass_depth,stepover,rpm,feed,plunge_feed`, repeatable; empty trailing fields take Carvepath's defaults |
+| `--cutting` | `material,machine,pass_depth,stepover,rpm,feed,plunge_feed`, repeatable; empty trailing fields take Carvepath's defaults. A laser's row carries three more fields — `power_pct,passes,air_assist` (yes or no), refused on a cutter's row; a laser row needs its speed, an empty power takes 100% and empty passes 1 as Carvepath gives a new laser's, and a power or passes typed as 0 is refused: `--cutting "MDF,My laser,,,,300,,100,2,yes"` |
 | `--number` | `machine,number`, repeatable; numbers run 1–40, the range Carvepath's panels show, one tool per number on a machine |
 
 Material options (`material add`, `material edit`):
@@ -131,6 +131,8 @@ Examples:
 tooldb init shop.json
 tooldb add shop.json --name "6 mm upcut" --group EndMills --diameter 6 --flutes 2 \
     --cutting "MDF,My router,1.2,0.4,18000,2400,700"
+tooldb add shop.json --name "10 W laser" --kind laser --diameter 0.1 --flutes 0 \
+    --cutting "MDF,My laser,,,,300,,100,2,yes"
 tooldb edit shop.json T7 --units mm --corner-radius 1.5
 tooldb export shop.json vbits.json --group V-Bits
 tooldb import shop.json second-shop.json

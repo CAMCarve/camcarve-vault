@@ -5,7 +5,7 @@
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
-use tooldb::db::{Library, ToolKind, Units, DEFAULT_FILE};
+use tooldb::db::{Cutting, Library, ToolKind, Units, DEFAULT_FILE};
 use tooldb::ops::{self, ToolSpec};
 
 const USAGE: &str = "\
@@ -80,7 +80,13 @@ options for add and edit:
   --flute-length MM      cutting length (0: not known)
   --cutting SPEC         cutting data, repeatable:
                          material,machine,pass_depth,stepover,rpm,feed,plunge_feed
-                         (leave trailing fields empty for defaults)
+                         (leave trailing fields empty for defaults). A laser's row
+                         carries three more fields — its power, passes and air
+                         assist (yes or no), refused on a cutter's row; a laser
+                         needs its speed, and an empty power takes 100% and empty
+                         passes 1, as Carvepath gives a new laser's — a power or
+                         passes typed as 0 is refused:
+                         --cutting \"MDF,My laser,,,,300,,100,2,yes\"
   --number SPEC          tool number, repeatable: machine,number (1..=40)
 
 a tool is named by KEY: its id, its name (any case), or its number on --machine
@@ -92,6 +98,8 @@ examples:
   tooldb init shop.json
   tooldb add shop.json --name \"6 mm upcut\" --group EndMills --diameter 6 --flutes 2 \\
       --cutting \"MDF,My router,1.2,0.4,18000,2400,700\"
+  tooldb add shop.json --name \"10 W laser\" --kind laser --diameter 0.1 --flutes 0 \\
+      --cutting \"MDF,My laser,,,,300,,100,2,yes\"
   tooldb list shop.json --machine \"My router\"
   tooldb edit shop.json T7 --diameter 6.35 --units mm
   tooldb material add --name \"Baltic birch\" --category wood --thickness 12 --thickness 3/4in
@@ -290,7 +298,7 @@ fn opt_f64(cli: &Cli, name: &str) -> Result<Option<f64>, String> {
     }
 }
 
-fn tool_spec(cli: &Cli) -> Result<ToolSpec, String> {
+fn tool_spec(cli: &Cli, before_kind: Option<ToolKind>) -> Result<ToolSpec, String> {
     let units = if cli.has("units") { Some(Units::parse(cli.get_required("units", "a unit is needed")?)?) } else { None };
     let kind = if cli.has("kind") { Some(ToolKind::parse(cli.get_required("kind", "a tool kind is needed")?)?) } else { None };
     let flutes = match cli.get("flutes") {
@@ -298,6 +306,10 @@ fn tool_spec(cli: &Cli) -> Result<ToolSpec, String> {
         Some(f) => Some(f.trim().parse::<u32>().map_err(|_| format!("--flutes '{f}' is not a whole number"))?),
     };
     let cutting = cli.all("cutting").into_iter().map(ops::parse_cutting).collect::<Result<Vec<_>, _>>()?;
+    // A laser's fields left empty take the figures Carvepath gives a new laser's — full power,
+    // one pass — here, where --kind (or the tool's kind before an edit) says the tool is a
+    // laser's. A field given as 0 keeps its 0, for the row's own check to refuse.
+    let cutting = laser_figures(kind.or(before_kind).unwrap_or(ToolKind::EndMill), cutting)?;
     let numbers = cli.all("number").into_iter().map(ops::parse_number).collect::<Result<Vec<_>, _>>()?;
     Ok(ToolSpec {
         name: cli.get("name").map(|n| n.to_string()),
@@ -487,6 +499,22 @@ fn cmd_show(cli: &Cli) -> Result<ExitCode, String> {
     }
     if t.cutting.is_empty() {
         println!("cutting data: none (Carvepath will use its defaults)");
+    } else if g.kind == ToolKind::Laser {
+        // A laser row carries its speed, power, passes and air assist; rpm, plunge and pass
+        // depth mean nothing for it, so the table shows what the row has.
+        println!("cutting data:");
+        println!("  {:<16} {:<16} {:>8} {:>8} {:>7} {:>4}", "material", "machine", "speed", "power %", "passes", "air");
+        for c in &t.cutting {
+            println!(
+                "  {:<16} {:<16} {:>8} {:>8} {:>7} {:>4}",
+                c.material,
+                c.machine,
+                format_trim(c.feed),
+                format_trim(c.power_pct),
+                c.passes,
+                if c.air_assist { "yes" } else { "no" }
+            );
+        }
     } else {
         println!("cutting data:");
         println!("  {:<16} {:<16} {:>8} {:>6} {:>8} {:>8} {:>8}", "material", "machine", "pass/mm", "step", "rpm", "feed", "plunge");
@@ -509,10 +537,55 @@ fn cmd_show(cli: &Cli) -> Result<ExitCode, String> {
     Ok(ExitCode::SUCCESS)
 }
 
+/// The laser's figures where a `--cutting` field was left empty or absent: full power, one
+/// pass — the figures Carvepath gives a new laser's, and the same reason the server's
+/// `laser_defaults` gives them over HTTP. Only an empty field takes them: a power or passes
+/// typed as 0 is left for the row's own check to refuse, for an entered value is never changed
+/// without approval — and 0 and empty look alike once both are numbers, which is why
+/// `parse_cutting` keeps the typing this far. A cutter's rows are not touched: its laser fields
+/// must be zero for `reject_laser_fields` to let the spec through.
+fn laser_figures(kind: ToolKind, rows: Vec<ops::ParsedCutting>) -> Result<Vec<Cutting>, String> {
+    rows.into_iter()
+        .map(|p| {
+            let mut c = p.row;
+            if kind == ToolKind::Laser {
+                if !p.power_given {
+                    c.power_pct = 100.0;
+                }
+                if !p.passes_given {
+                    c.passes = 1;
+                }
+            }
+            Ok(c)
+        })
+        .collect()
+}
+
+/// Power, passes and air assist are a laser's cutting fields. The command line refuses them on
+/// a cutter's row — a number the tool can never use is better refused than saved in silence.
+/// The page keeps them when a laser becomes a cutter, since switching back restores them, and
+/// the page's save does not come through here, so that save is untouched.
+fn reject_laser_fields(kind: ToolKind, cutting: &[Cutting]) -> Result<(), String> {
+    if kind == ToolKind::Laser {
+        return Ok(());
+    }
+    for c in cutting {
+        if c.power_pct > 0.0 || c.passes > 0 || c.air_assist {
+            return Err(format!(
+                "cutting data for {}, {}: power, passes and air assist belong to a laser's row — give them only when the tool is a laser",
+                ops::or_any(&c.material),
+                ops::or_any(&c.machine)
+            ));
+        }
+    }
+    Ok(())
+}
+
 fn cmd_add(cli: &Cli) -> Result<ExitCode, String> {
     let path = cli.file();
     let mut lib = load(&path)?;
-    let s = tool_spec(cli)?;
+    let s = tool_spec(cli, None)?;
+    reject_laser_fields(s.kind.unwrap_or(ToolKind::EndMill), &s.cutting)?;
     let id = ops::add(&mut lib, &s)?;
     save(&path, &lib)?;
     println!("added {id}");
@@ -523,10 +596,21 @@ fn cmd_edit(cli: &Cli) -> Result<ExitCode, String> {
     let (path, key) = cli.file_and_key()?;
     let mut lib = load(&path)?;
     let id = resolve_id(&lib, cli, key)?;
-    let s = tool_spec(cli)?;
+    // The tool's kind before this edit — so a laser's fields left empty take Carvepath's
+    // figures in the spec even when --kind is not given.
+    let before_kind = lib.find(&id, "").map(|t| t.geometry.kind).unwrap_or(ToolKind::EndMill);
+    let s = tool_spec(cli, Some(before_kind))?;
+    // The tool's kind after this edit: --kind when given, else the kind it has. A laser's
+    // fields are refused on a cutter's row, and switching a laser to a cutter leaves its
+    // rows' router numbers at the figures a laser's row carries by default — worth a word.
+    let kind = s.kind.unwrap_or(before_kind);
+    reject_laser_fields(kind, &s.cutting)?;
     ops::edit(&mut lib, &id, "", &s)?;
     save(&path, &lib)?;
     println!("updated {key}");
+    if before_kind == ToolKind::Laser && kind != ToolKind::Laser && lib.find(&id, "").map(|t| !t.cutting.is_empty()).unwrap_or(false) {
+        println!("note: the rows kept the laser's router numbers — check pass depth, stepover, rpm and plunge");
+    }
     Ok(ExitCode::SUCCESS)
 }
 

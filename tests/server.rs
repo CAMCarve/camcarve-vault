@@ -603,6 +603,41 @@ fn a_lasers_cutting_data_can_be_added_and_edited_over_http() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
+/// A laser row the body leaves without its speed is refused, not given the router's default
+/// feed: the same rule the command line's `laser_figures` applies, on the HTTP side.
+#[test]
+fn a_laser_row_left_without_a_speed_is_refused_over_http() {
+    let dir = temp_dir("laser-nospeed");
+    std::fs::write(dir.join("shop.json"), include_str!("data/carvepath-laser.json")).expect("seed");
+    let port = start(dir.clone());
+
+    // An add: kind laser, a row with power and passes but no feed.
+    let add = serde_json::json!({
+        "name": "noseed", "kind": "laser", "diameter": 0.1,
+        "cutting": [{ "material": "MDF", "power_pct": 50.0, "passes": 1 }],
+    });
+    let (status, body) = req(port, "POST", "/api/db/shop/add", Some(&add.to_string()));
+    assert_eq!(status, 400, "{body}");
+    assert!(body.contains("needs its speed"), "{body}");
+
+    // An edit of the seeded laser: a row given without its speed.
+    let edit = serde_json::json!({
+        "id": "xtool-d1-pro-10-w-laser",
+        "spec": { "cutting": [{ "material": "MDF", "power_pct": 50.0, "passes": 1 }], "replace_cutting": true },
+    });
+    let (status, body) = req(port, "PUT", "/api/db/shop/tool", Some(&edit.to_string()));
+    assert_eq!(status, 400, "{body}");
+    assert!(body.contains("needs its speed"), "{body}");
+
+    // Neither touched the database: the laser still holds its own rows, and nothing was added.
+    let lib = get_json(port, "/api/db/shop");
+    let t = find_tool(&lib, "xtool-d1-pro-10-w-laser");
+    assert_eq!(t["cutting"].as_array().expect("rows").len(), 3);
+    assert!(!lib.to_string().contains("noseed"), "the refused add left nothing");
+
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
 #[test]
 fn a_lasers_power_and_passes_given_as_zero_are_refused_over_http() {
     let dir = temp_dir("laser-http-zero");

@@ -166,8 +166,9 @@ databases:
   tool holds cutting data for, and each database's top-level `materials` name list against the
   database's entries, in both directions.
 
-Nothing about what Carvepath reads changes: the library's name list and cutting rows remain its
-interface; the material database is SolidCraft's.
+What Carvepath reads keeps its shape: the library's name list and cutting rows remain its
+interface, and Carvepath needs nothing from the material database, which is SolidCraft's. The
+removal described above is the one action here that edits the tool databases themselves.
 
 ## Vectric tool databases
 
@@ -200,8 +201,9 @@ the wasm build imports too.
 ## Guarantees
 
 - **Carvepath's checks run before every write.** Anything the plugin would refuse — duplicate ids,
-  empty names, zero or NaN diameters, zero feeds, a laser row without its speed or with a power
-  outside 0 to 100 — is caught here first, and a refused operation never touches the file.
+  empty names, zero or NaN diameters, zero feeds, a laser row without its speed, or with a power
+  not above 0 or not at most 100 — is caught here first, and a refused operation never touches
+  the file.
 - **tooldb makes nothing Carvepath would quietly get wrong**, though Carvepath itself accepts it:
   - V-bit and tapered ball nose angles above 0° and below 180°; drill points above 0°, at most
     180°;
@@ -226,9 +228,12 @@ the wasm build imports too.
   existing file without `--force`.
 - **Fields tooldb doesn't know are kept.** If a newer Carvepath adds fields, a save here writes
   them back unchanged instead of dropping them.
-- **What Carvepath reads never changes.** The library's material name list and cutting rows remain
-  its interface; the folder's `materials.json` is SolidCraft's file, managed beside the tool
-  databases, and `check` reports where the two disagree (see [Materials](#materials)).
+- **Carvepath's format never changes.** What Carvepath reads is the library file — its material
+  name list and cutting rows — and that shape is unchanged; Carvepath needs nothing from the
+  folder's `materials.json`, which is SolidCraft's file, managed beside the tool databases, and
+  `check` reports where the two disagree (see [Materials](#materials)). The one action that edits
+  the tool databases themselves is removing a material in the Materials manager: its cutting rows
+  and name-list entries go with it in every database of the folder.
 - **Output shape matches Carvepath exactly**: pretty JSON, no trailing newline, same field names,
   same defaults, same id scheme (`6-mm-upcut`, then `-2`, …). Verified byte-for-byte against
   carvepath 0.2.4's engine in both directions, the laser fields carvepath 0.3.0 and later add

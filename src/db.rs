@@ -543,9 +543,14 @@ impl Library {
             }
             for c in &t.cutting {
                 // Each row is judged by its tool's kind: a laser's speed and power, a router's
-                // feeds, speed, pass depth and stepover.
+                // feeds, speed, pass depth and stepover. Passes beyond the 1 to 100 Carvepath's
+                // tool commands take are left as the file has them — a page or an edit sends a
+                // row back as it is — but reported, for the user to put right.
                 if let Err(e) = c.validate(t.geometry.kind) {
                     out.push(format!("{} ({}, {}): {e}", t.name, c.material, c.machine));
+                }
+                if c.passes > 100 {
+                    out.push(format!("{} ({}, {}): passes run from 1 to 100 in Carvepath, not {}", t.name, c.material, c.machine, c.passes));
                 }
             }
             let lower = t.name.to_lowercase();

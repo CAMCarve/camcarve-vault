@@ -193,6 +193,63 @@ fn a_laser_row_is_judged_as_the_engine_judges_it() {
 }
 
 #[test]
+fn a_new_laser_row_takes_the_figures_carvepath_gives_and_passes_stay_in_range() {
+    // Carvepath gives a new laser's row full power in one pass where the fields were left
+    // empty, and its tool commands take 1 to 100 passes: a row newly given more is refused,
+    // a row the file already carries stays as it is and earns a warning instead.
+    let mut lib = starter();
+    let id = ops::add(
+        &mut lib,
+        &ToolSpec {
+            name: Some("diode".into()),
+            kind: Some(ToolKind::Laser),
+            diameter: Some(0.1),
+            cutting: vec![ops::parse_cutting("MDF,My laser,,,,300").expect("row")],
+            ..Default::default()
+        },
+    )
+    .expect("add");
+    let t = lib.find(&id, "").expect("tool");
+    assert_eq!(t.cutting[0].power_pct, 100.0, "an empty power takes the host's 100%");
+    assert_eq!(t.cutting[0].passes, 1, "and empty passes the host's 1");
+
+    let err = ops::add(
+        &mut lib,
+        &ToolSpec {
+            name: Some("spin".into()),
+            kind: Some(ToolKind::Laser),
+            diameter: Some(0.1),
+            cutting: vec![ops::parse_cutting("MDF,,,,,300,,100,4000000000").expect("row")],
+            ..Default::default()
+        },
+    )
+    .expect_err("passes beyond 100 are refused");
+    assert!(err.contains("passes run from 1 to 100"), "{err}");
+
+    // A row the file already carries with passes above the range is left untouched by an
+    // unrelated edit, and `warnings` reports it for the user to put right.
+    lib.find_mut(&id).expect("tool").cutting[0].passes = 5000;
+    ops::edit(&mut lib, &id, "", &ToolSpec { notes: Some("n".into()), ..Default::default() }).expect("a notes-only edit");
+    assert_eq!(lib.find(&id, "").expect("tool").cutting[0].passes, 5000, "the old row stays");
+    assert!(lib.warnings().iter().any(|w| w.contains("passes run from 1 to 100")), "{:?}", lib.warnings());
+}
+
+#[test]
+fn a_laser_becoming_a_cutter_keeps_its_rows_untouched() {
+    // The page switches a laser to a cutter and saves the rows back as they are — power,
+    // passes and air assist and all — so switching the kind back restores them. The rows
+    // ride through the save unchanged, exactly as any row sent back as the file has it.
+    let mut lib = Library::parse(CARVEPATH_LASER).expect("parse");
+    let id = lib.groups[0].tools[0].id.clone();
+    let rows = lib.find(&id, "").expect("tool").cutting.clone();
+    ops::edit(&mut lib, &id, "", &ToolSpec { kind: Some(ToolKind::EndMill), cutting: rows.clone(), replace_cutting: true, ..Default::default() })
+        .expect("the switch");
+    let t = lib.find(&id, "").expect("tool");
+    assert_eq!(t.geometry.kind, ToolKind::EndMill);
+    assert_eq!(t.cutting, rows, "the laser fields rode through, so switching back restores them");
+}
+
+#[test]
 fn number_specs_stay_in_carvepaths_range() {
     // The spec's own form; the range belongs to add and edit, which know the tool's numbers.
     assert_eq!(ops::parse_number("Shop,7").expect("ok"), Number::new("Shop", 7));

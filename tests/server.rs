@@ -557,17 +557,58 @@ fn a_lasers_cutting_data_can_be_added_and_edited_over_http() {
     assert_eq!(t["cutting"][0]["passes"], 3);
     assert!(t["cutting"][0].get("air_assist").is_none(), "air assist off is omitted on save");
 
-    // A row the engine would refuse — no power — is refused, and the file is untouched.
-    let powerless = serde_json::json!({
+    // A row left without power or passes takes the figures Carvepath gives a new laser's:
+    // full power, one pass. A row without its speed is still refused, and the file is
+    // untouched by a refusal.
+    let defaulting = serde_json::json!({
         "id": "10-w-laser",
         "spec": { "cutting": [{ "material": "MDF", "machine": "My laser", "pass_depth": 1.5, "stepover": 0.4,
                                 "rpm": 18000.0, "feed": 300.0, "plunge_feed": 300.0 }], "replace_cutting": true },
     });
-    let (status, body) = req(port, "PUT", "/api/db/shop/tool", Some(&powerless.to_string()));
-    assert_eq!(status, 400, "{body}");
-    assert!(body.contains("a laser needs a speed above 0 and a power above 0"), "{body}");
+    let (status, body) = req(port, "PUT", "/api/db/shop/tool", Some(&defaulting.to_string()));
+    assert_eq!(status, 200, "{body}");
     let lib = get_json(port, "/api/db/shop");
-    assert_eq!(find_tool(&lib, "10-w-laser")["cutting"][0]["power_pct"], 80.0, "the refused edit changed nothing");
+    let t = find_tool(&lib, "10-w-laser");
+    assert_eq!(t["cutting"][0]["power_pct"], 100.0, "an empty power takes the host's 100%");
+    assert_eq!(t["cutting"][0]["passes"], 1, "and empty passes the host's 1");
 
+    let speedless = serde_json::json!({
+        "id": "10-w-laser",
+        "spec": { "cutting": [{ "material": "MDF", "machine": "My laser", "pass_depth": 1.5, "stepover": 0.4,
+                                "rpm": 18000.0, "feed": 0.0, "plunge_feed": 300.0,
+                                "power_pct": 100.0, "passes": 2, "air_assist": false }], "replace_cutting": true },
+    });
+    let (status, body) = req(port, "PUT", "/api/db/shop/tool", Some(&speedless.to_string()));
+    assert_eq!(status, 400, "{body}");
+    assert!(body.contains("a laser needs a speed above 0"), "{body}");
+    let lib = get_json(port, "/api/db/shop");
+    assert_eq!(find_tool(&lib, "10-w-laser")["cutting"][0]["power_pct"], 100.0, "the refused edit changed nothing");
+
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// The page switches a laser to a cutter and saves the rows back as they are, laser fields
+/// and all: switching back restores them, so the save goes through — the command line's
+/// refusal of laser fields on a cutter does not reach the page, and must not break it.
+#[test]
+fn the_page_switches_a_laser_to_a_cutter_without_losing_its_rows() {
+    let dir = temp_dir("laser-switch");
+    std::fs::write(dir.join("shop.json"), include_str!("data/carvepath-laser.json")).expect("seed");
+    let port = start(dir.clone());
+    let spec = serde_json::json!({
+        "kind": "end_mill",
+        "cutting": [
+            {"material": "Softwood", "machine": "My router", "pass_depth": 1.5, "stepover": 0.4, "rpm": 18000.0, "feed": 300.0, "plunge_feed": 300.0, "power_pct": 100.0, "passes": 2, "air_assist": true},
+        ],
+        "replace_cutting": true,
+    });
+    let (status, reply) = req(port, "PUT", "/api/db/shop/tool", Some(&format!(r#"{{"id":"xtool-d1-pro-10-w-laser","spec":{spec}}}"#)));
+    assert_eq!(status, 200, "{reply}");
+    let lib = get_json(port, "/api/db/shop");
+    let t = find_tool(&lib, "xtool-d1-pro-10-w-laser");
+    assert_eq!(t["geometry"]["kind"], "end_mill");
+    assert_eq!(t["cutting"][0]["power_pct"], 100.0, "the laser fields rode through");
+    assert_eq!(t["cutting"][0]["passes"], 2);
+    assert_eq!(t["cutting"][0]["air_assist"], true);
     let _ = std::fs::remove_dir_all(&dir);
 }

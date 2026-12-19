@@ -5,7 +5,7 @@
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
-use tooldb::db::{Library, ToolKind, Units, DEFAULT_FILE};
+use tooldb::db::{Cutting, Library, ToolKind, Units, DEFAULT_FILE};
 use tooldb::ops::{self, ToolSpec};
 
 const USAGE: &str = "\
@@ -50,7 +50,9 @@ options for add and edit:
                          material,machine,pass_depth,stepover,rpm,feed,plunge_feed
                          (leave trailing fields empty for defaults). A laser's row
                          carries three more fields — its power, passes and air
-                         assist (yes or no) — and needs nothing else:
+                         assist (yes or no), refused on a cutter's row; a laser
+                         needs its speed, and an empty power takes 100% and empty
+                         passes 1, as Carvepath gives a new laser's:
                          --cutting \"MDF,My laser,,,,300,,100,2,yes\"
   --number SPEC          tool number, repeatable: machine,number (1..=40)
 
@@ -445,6 +447,7 @@ fn cmd_show(cli: &Cli) -> Result<ExitCode, String> {
     } else if g.kind == ToolKind::Laser {
         // A laser row carries its speed, power, passes and air assist; rpm, plunge and pass
         // depth mean nothing for it, so the table shows what the row has.
+        println!("cutting data:");
         println!("  {:<16} {:<16} {:>8} {:>8} {:>7} {:>4}", "material", "machine", "speed", "power %", "passes", "air");
         for c in &t.cutting {
             println!(
@@ -479,10 +482,31 @@ fn cmd_show(cli: &Cli) -> Result<ExitCode, String> {
     Ok(ExitCode::SUCCESS)
 }
 
+/// Power, passes and air assist are a laser's cutting fields. The command line refuses them on
+/// a cutter's row — a number the tool can never use is better refused than saved in silence.
+/// The page keeps them when a laser becomes a cutter, since switching back restores them, and
+/// the page's save does not come through here, so that save is untouched.
+fn reject_laser_fields(kind: ToolKind, cutting: &[Cutting]) -> Result<(), String> {
+    if kind == ToolKind::Laser {
+        return Ok(());
+    }
+    for c in cutting {
+        if c.power_pct > 0.0 || c.passes > 0 || c.air_assist {
+            return Err(format!(
+                "cutting data for {}, {}: power, passes and air assist belong to a laser's row — give them only when the tool is a laser",
+                ops::or_any(&c.material),
+                ops::or_any(&c.machine)
+            ));
+        }
+    }
+    Ok(())
+}
+
 fn cmd_add(cli: &Cli) -> Result<ExitCode, String> {
     let path = cli.file();
     let mut lib = load(&path)?;
     let s = tool_spec(cli)?;
+    reject_laser_fields(s.kind.unwrap_or(ToolKind::EndMill), &s.cutting)?;
     let id = ops::add(&mut lib, &s)?;
     save(&path, &lib)?;
     println!("added {id}");
@@ -494,9 +518,18 @@ fn cmd_edit(cli: &Cli) -> Result<ExitCode, String> {
     let mut lib = load(&path)?;
     let id = resolve_id(&lib, cli, key)?;
     let s = tool_spec(cli)?;
+    // The tool's kind after this edit: --kind when given, else the kind it has. A laser's
+    // fields are refused on a cutter's row, and switching a laser to a cutter leaves its
+    // rows' router numbers at the figures a laser's row carries by default — worth a word.
+    let before_kind = lib.find(&id, "").map(|t| t.geometry.kind).unwrap_or(ToolKind::EndMill);
+    let kind = s.kind.unwrap_or(before_kind);
+    reject_laser_fields(kind, &s.cutting)?;
     ops::edit(&mut lib, &id, "", &s)?;
     save(&path, &lib)?;
     println!("updated {key}");
+    if before_kind == ToolKind::Laser && kind != ToolKind::Laser && lib.find(&id, "").map(|t| !t.cutting.is_empty()).unwrap_or(false) {
+        println!("note: the rows kept the laser's router numbers — check pass depth, stepover, rpm and plunge");
+    }
     Ok(ExitCode::SUCCESS)
 }
 

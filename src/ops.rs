@@ -18,13 +18,12 @@ pub const DEFAULT_GROUP: &str = "Ungrouped";
 
 // ------------------------------------------------------------------ parsing ----
 
-/// One `--cutting` spec: `material,machine,pass_depth,stepover,rpm,feed,plunge_feed`. Trailing
-/// fields may be left empty; each takes the value Carvepath's defaults use.
 /// One `--cutting` spec: the seven router fields, and — for a laser's row — its power, passes
-/// and air assist after them. Empty fields take Carvepath's defaults. Whether the row can cut
-/// is the tool's kind's question — a laser's speed and power, a router's feeds, speed, pass
-/// depth and stepover — and `add`/`edit` ask it where the kind is known (`check_new_cutting`),
-/// before anything is written.
+/// and air assist after them. Empty fields take Carvepath's defaults, save a laser's power and
+/// passes, which `new_cutting` gives the figures Carvepath gives a new laser's: full power, one
+/// pass. Whether the row can cut is the tool's kind's question — a laser's speed and power, a
+/// router's feeds, speed, pass depth and stepover — and `add`/`edit` ask it where the kind is
+/// known (`new_cutting`), before anything is written.
 pub fn parse_cutting(spec: &str) -> Result<Cutting, String> {
     let fields: Vec<&str> = spec.split(',').map(|f| f.trim()).collect();
     if fields.len() > 10 {
@@ -212,17 +211,33 @@ fn check_new_numbers(lib: &Library, own_id: Option<&str>, before: &[Number], aft
     Ok(())
 }
 
-/// Validate the cutting rows in `rows` that aren't already in `before` unchanged, against the
-/// tool's kind: a laser's rows are judged by Carvepath's laser branch — speed and power — and
-/// a router's by the router's feeds, speed, pass depth and stepover.
-fn check_new_cutting(kind: ToolKind, before: &[Cutting], rows: &[Cutting]) -> Result<(), String> {
-    for c in rows.iter().filter(|c| !before.contains(c)) {
+/// The cutting rows a tool takes from `rows`, judged before anything is written: the ones it
+/// doesn't already carry in `before` are new. A laser's new row gets the figures Carvepath gives
+/// a new laser's where a field was left empty: full power, one pass. Every new row is then judged
+/// by the tool's kind: a laser's speed and power, a router's feeds, speed, pass depth and
+/// stepover — and passes stay within the 1 to 100 Carvepath's tool commands take. A row the tool
+/// already carried is left untouched: a file's own numbers are for its user to change, and a page
+/// that sends a row back as it is never fails on it.
+fn new_cutting(kind: ToolKind, before: &[Cutting], rows: &[Cutting]) -> Result<Vec<Cutting>, String> {
+    let mut out = rows.to_vec();
+    for c in out.iter_mut().filter(|c| !before.contains(c)) {
+        if kind == ToolKind::Laser {
+            if c.power_pct == 0.0 {
+                c.power_pct = 100.0;
+            }
+            if c.passes == 0 {
+                c.passes = 1;
+            }
+        }
+        if c.passes > 100 {
+            return Err(format!("cutting data for {}: passes run from 1 to 100 in Carvepath, not {}", or_any(&c.material), c.passes));
+        }
         c.validate(kind).map_err(|e| format!("cutting data for {}, {}: {e}", or_any(&c.material), or_any(&c.machine)))?;
     }
-    Ok(())
+    Ok(out)
 }
 
-fn or_any(s: &str) -> &str {
+pub fn or_any(s: &str) -> &str {
     if s.trim().is_empty() {
         "any"
     } else {
@@ -242,7 +257,7 @@ pub fn add(lib: &mut Library, s: &ToolSpec) -> Result<String, String> {
     let mut g = Geometry::default();
     apply_geometry(&mut g, s)?;
     g.validate()?;
-    check_new_cutting(g.kind, &[], &s.cutting)?;
+    let cutting = new_cutting(g.kind, &[], &s.cutting)?;
     check_numbers(&[], &s.numbers)?;
     check_new_numbers(lib, None, &[], &s.numbers)?;
     let mut t = LibTool {
@@ -250,7 +265,7 @@ pub fn add(lib: &mut Library, s: &ToolSpec) -> Result<String, String> {
         name: name.to_string(),
         notes: s.notes.clone().unwrap_or_default(),
         geometry: g,
-        cutting: s.cutting.clone(),
+        cutting,
         numbers: s.numbers.clone(),
         units: s.units,
         extra: Extra::new(),
@@ -296,8 +311,7 @@ pub fn edit(lib: &mut Library, key: &str, machine: &str, s: &ToolSpec) -> Result
         t.geometry.validate()?;
     }
     if s.replace_cutting || !s.cutting.is_empty() {
-        check_new_cutting(t.geometry.kind, &before.cutting, &s.cutting)?;
-        t.cutting = s.cutting.clone();
+        t.cutting = new_cutting(t.geometry.kind, &before.cutting, &s.cutting)?;
     }
     check_numbers(&before.numbers, &s.numbers)?;
     if s.replace_numbers {

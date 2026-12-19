@@ -632,11 +632,20 @@ function collectSpec() {
     const keep = row.dataset.o ? JSON.parse(row.dataset.o) : {};
     const passes = readNum(g("passes"), label("passes"), 0);
     if (!Number.isInteger(passes) || passes < 0) throw new Error(`${label("passes")}: ${passes} is not a whole number`);
+    // Passes run from 1 to 100 in Carvepath's tool commands. A row the file already carries
+    // with more stays as it is — the server only judges a row newly given — so this is for a
+    // row the user changed or added, in the server's own words.
+    if (passes > 100 && keep.passes !== passes) throw new Error(`${label("passes")}: passes run from 1 to 100 in Carvepath, not ${passes}`);
+    // On a laser the router's four fields are hidden: they keep the file's number rather than
+    // being asked of a field the user cannot see — clearing RPM, then switching to laser, keeps
+    // the file's rpm instead of an "RPM is empty" refusal. The feed is the laser's own cutting
+    // speed and stays visible; a row added on the page carries every field in `keep` already.
+    const router = (f, what) => (kind === "laser" ? keep[f] : readNum(g(f), label(what)));
     return {
       ...keep,
       material: g("material").value.trim(), machine: g("machine").value.trim(),
-      pass_depth: readNum(g("pass_depth"), label("pass depth")), stepover: readNum(g("stepover"), label("stepover")),
-      rpm: readNum(g("rpm"), label("RPM")), feed: readNum(g("feed"), label("feed")), plunge_feed: readNum(g("plunge_feed"), label("plunge")),
+      pass_depth: router("pass_depth", "pass depth"), stepover: router("stepover", "stepover"),
+      rpm: router("rpm", "RPM"), feed: readNum(g("feed"), label("feed")), plunge_feed: router("plunge_feed", "plunge"),
       power_pct: readNum(g("power_pct"), label("power"), 0), passes, air_assist: !!g("air_assist")?.checked,
     };
   });

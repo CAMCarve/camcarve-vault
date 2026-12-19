@@ -331,11 +331,18 @@ fn a_laser_tool_can_be_added_edited_and_shown() {
         t.run(&["add", "shop.json", "--name", "diode", "--kind", "laser", "--diameter", "0.1", "--cutting", "MDF,My laser,,0.4,0,240,,80,3,no"]);
     assert!(ok, "{err}");
 
-    // A row the engine would refuse: no power.
+    // A row left without power or passes takes the figures Carvepath gives a new laser's:
+    // full power, one pass. Speed has no such default — a row without it is still refused.
+    let (ok, _, err) = t.run(&["add", "shop.json", "--name", "diode2", "--kind", "laser", "--diameter", "0.1", "--cutting", "MDF,My laser,,,,300"]);
+    assert!(ok, "{err}");
+    let (ok, out, err) = t.run(&["show", "shop.json", "diode2"]);
+    assert!(ok, "{err}");
+    assert!(out.contains("\"power_pct\": 100"), "{out}");
+    assert!(out.contains("\"passes\": 1"), "{out}");
     let (ok, _, err) =
-        t.run(&["add", "shop.json", "--name", "powerless", "--kind", "laser", "--diameter", "0.1", "--cutting", "MDF,My laser,,,,300"]);
+        t.run(&["add", "shop.json", "--name", "speedless", "--kind", "laser", "--diameter", "0.1", "--cutting", "MDF,My laser,,,18000,0"]);
     assert!(!ok);
-    assert!(err.contains("a laser needs a speed above 0 and a power above 0"), "{err}");
+    assert!(err.contains("a laser needs a speed above 0"), "{err}");
 
     // The same row on a router is still judged by the router's rules: rpm 0 is refused.
     let (ok, _, err) = t.run(&["add", "shop.json", "--name", "router", "--cutting", "MDF,M,,,0,1000,300"]);
@@ -347,6 +354,7 @@ fn a_laser_tool_can_be_added_edited_and_shown() {
     // row whole either way).
     let (ok, out, err) = t.run(&["show", "shop.json", "10 W laser"]);
     assert!(ok, "{err}");
+    assert!(out.contains("cutting data:"), "the laser's rows get the same heading as a cutter's:\n{out}");
     assert!(out.contains("speed"), "{out}");
     assert!(out.contains("power %"), "{out}");
     assert!(out.contains("passes"), "{out}");
@@ -365,4 +373,39 @@ fn a_laser_tool_can_be_added_edited_and_shown() {
     assert!(out.contains("\"power_pct\": 60"), "{out}");
     assert!(out.contains("\"passes\": 1"), "{out}");
     assert!(!out.contains("air_assist"), "{out}");
+}
+
+#[test]
+fn laser_fields_are_refused_on_a_cutter_and_the_switch_is_announced() {
+    let t = Temp::new("laser-fields");
+    t.run(&["init", "shop.json"]);
+
+    // Power, passes and air assist are a laser's fields: the command line refuses them on a
+    // cutter's row rather than saving numbers the tool can never use. The page keeps them
+    // when a laser becomes a cutter — that save does not come through the command line.
+    let (ok, _, err) = t.run(&["add", "shop.json", "--diameter", "6", "--cutting", "MDF,,1,0.4,18000,1000,300,80,3,yes"]);
+    assert!(!ok);
+    assert!(err.contains("a laser's row"), "{err}");
+    let (ok, _, err) = t.run(&["edit", "shop.json", "1/4 in end mill", "--cutting", "MDF,,1,0.4,18000,1000,300,,2"]);
+    assert!(!ok);
+    assert!(err.contains("a laser's row"), "{err}");
+
+    // Passes run from 1 to 100 in Carvepath's tool commands: a row newly given more is
+    // refused here too, in the same words the server and the page use.
+    let (ok, _, err) =
+        t.run(&["add", "shop.json", "--name", "spin", "--kind", "laser", "--diameter", "0.1", "--cutting", "MDF,,,,,300,,100,4000000000"]);
+    assert!(!ok);
+    assert!(err.contains("passes run from 1 to 100"), "{err}");
+
+    // Switching a laser to a cutter keeps the rows — their router numbers are the figures a
+    // laser's row carries by default — and says so, for the user to check them.
+    let (ok, _, err) =
+        t.run(&["add", "shop.json", "--name", "hybrid", "--kind", "laser", "--diameter", "0.1", "--cutting", "MDF,,,,,300,,100,2,yes"]);
+    assert!(ok, "{err}");
+    let (ok, out, err) = t.run(&["edit", "shop.json", "hybrid", "--kind", "end_mill"]);
+    assert!(ok, "{err}");
+    assert!(out.contains("router numbers"), "{out}");
+    let (ok, out, _) = t.run(&["show", "shop.json", "hybrid"]);
+    assert!(ok);
+    assert!(out.contains("pass/mm"), "the table is the cutter's now:\n{out}");
 }

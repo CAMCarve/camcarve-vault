@@ -14,10 +14,18 @@ release workflow refuses a tag `vX.Y.Z` without a `## X.Y.Z` section.
   as Carvepath's check says.
 - The editing surface carries the laser fields: `add` and `edit`'s `--cutting` takes a laser row's
   power, passes and air assist as three more fields after the router's, and `show` lists a laser
-  row's speed, power, passes and air assist. The web UI's cutting form shows those fields for a
-  laser tool and lets a laser have no flutes. A row is now refused by the rules the engine applies
-  to its kind: a laser row needs only its speed above 0 and its power above 0 and at most 100,
-  where a router row still needs its speed, feed and pass depth.
+  row's speed, power, passes and air assist under the same `cutting data:` heading a cutter gets.
+  The web UI's cutting form shows those fields for a laser tool and lets a laser have no flutes;
+  a field the tool's kind hides keeps the file's number instead of being asked of the user. A row
+  is now refused by the rules the engine applies to its kind: a laser row needs only its speed
+  above 0 and its power above 0 and at most 100, where a router row still needs its speed, feed
+  and pass depth.
+- A laser's row takes the figures Carvepath gives a new laser's where a field was left empty:
+  full power, one pass. Passes run from 1 to 100 in Carvepath's tool commands: a row newly given
+  more is refused, one already in the file stays and earns a warning from `check`. The command
+  line refuses a laser's power, passes and air assist on a cutter's row; the page keeps them when
+  a laser becomes a cutter, so switching back restores them, and `edit --kind` on a laser says
+  the rows kept its router numbers to check.
 - A database file's numbers now survive a parse and a save unchanged: `serde_json` gained the
   `float_roundtrip` feature, which SolidCraft's own workspace already enables. Without it a
   number SolidCraft writes as `9.524999999999999` (0.375 in × 25.4 mm) parsed back one ULP off —

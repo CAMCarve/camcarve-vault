@@ -6,7 +6,8 @@ database in the browser, from a terminal, or from a script — without SolidCraf
 
 The files are interchangeable: a database written here opens in Carvepath's Tool Database panel,
 and one written there opens here, byte for byte. The starter set produced by `tooldb init` is
-byte-identical to the one Carvepath's engine produces.
+Carvepath's starter set — the router bits byte for byte — plus the laser group the host seeds,
+the engine's laser tool as the engine writes it.
 
 ## Build
 
@@ -71,7 +72,7 @@ is native-only; the wasm build keeps the CLI, since wasm has no sockets to serve
 ## Use
 
 ```
-tooldb init    [FILE] [--empty] [--force]     make a new database (Carvepath's starter set, or --empty)
+tooldb init    [FILE] [--empty] [--force]     make a new database (the starter set — router bits and the host's laser — or --empty)
 tooldb list    [FILE] [--group G] [--machine M] [--json]
 tooldb show    [FILE] KEY [--machine M]       one tool in full, with its raw JSON
 tooldb add     [FILE] --name NAME [options]   add a tool
@@ -266,9 +267,9 @@ cargo clippy --all-targets -- -D warnings
 ```
 
 `tests/db.rs` pins the format against a hand-written Carvepath file, and the starter set byte
-for byte against `tests/data/carvepath-starter.json`, written by Carvepath's own engine
-(regenerate it from `carvepath_engine::library::starter().to_text()` when Carvepath's starter
-changes). `tests/cli.rs` drives the actual binary; `tests/server.rs` drives the web API over
+for byte against `tests/data/carvepath-starter.json` (regenerate it from tooldb's
+`starter().to_text()` when the set changes — the bits mirror Carvepath's engine, and the laser
+group is the addition). `tests/cli.rs` drives the actual binary; `tests/server.rs` drives the web API over
 real sockets, cross-site and oversized requests and stale saves included.
 
 ## Releases

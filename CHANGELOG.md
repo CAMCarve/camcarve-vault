@@ -5,6 +5,10 @@ release workflow refuses a tag `vX.Y.Z` without a `## X.Y.Z` section.
 
 ## Unreleased
 
+- The starter set carries the laser group the host seeds: `tooldb init` and the page's new
+  database make a starter with the router bits Carvepath 0.2.6 mirrors plus the engine's laser
+  tool — the xTool D1 Pro 10 W at T90, its rows carrying power, passes and air assist — so a new
+  database starts from the lasers the host's starter carries instead of adding them by hand.
 - Tool numbers run 1 to 9999, the range the host's engine takes: the old 1–40 cap was Carvepath's
   panel range, stricter than the host's — the engine's own laser tool carries T90. `add`, `edit`
   and the page's number editor take the host's whole range and refuse what falls outside it (0 and

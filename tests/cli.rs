@@ -44,11 +44,11 @@ fn init_check_list_show() {
     let t = Temp::new("init");
     let (ok, out, err) = t.run(&["init", "shop.json"]);
     assert!(ok, "{err}");
-    assert!(out.contains("12 tools in 6 groups"), "{out}");
+    assert!(out.contains("13 tools in 7 groups"), "{out}");
 
     let (ok, out, err) = t.run(&["check", "shop.json"]);
     assert!(ok, "{err}");
-    assert!(out.starts_with("OK: 12 tools"), "{out}");
+    assert!(out.starts_with("OK: 13 tools"), "{out}");
 
     let (ok, out, _) = t.run(&["list", "shop.json"]);
     assert!(ok);
@@ -60,7 +60,7 @@ fn init_check_list_show() {
     let (ok, out, _) = t.run(&["list", "shop.json", "--json"]);
     assert!(ok);
     let rows: Vec<serde_json::Value> = serde_json::from_str(&out).expect("valid json");
-    assert_eq!(rows.len(), 12);
+    assert_eq!(rows.len(), 13);
     assert_eq!(rows[0]["kind"], "end_mill");
 
     let (ok, out, _) = t.run(&["show", "shop.json", "T9"]);
@@ -144,7 +144,7 @@ fn errors_are_plain_and_files_survive() {
     assert!(!ok);
     assert!(err.contains("not a number"), "{err}");
     let (ok, out, _) = t.run(&["check", "shop.json"]);
-    assert!(ok && out.contains("12 tools"), "{out}");
+    assert!(ok && out.contains("13 tools"), "{out}");
 
     // A bad tool kind lists the choices.
     let (ok, _, err) = t.run(&["add", "shop.json", "--name", "x", "--kind", "spade"]);
@@ -183,7 +183,7 @@ fn import_export_round_trip() {
     // Importing another database merges same-named groups; colliding ids get new ones.
     let (ok, out, err) = t.run(&["import", "shop.json", "other.json"]);
     assert!(ok, "{err}");
-    assert!(out.contains("imported 12 tools"), "{out}");
+    assert!(out.contains("imported 13 tools"), "{out}");
     assert!(out.contains("given new ids"), "{out}");
     let (ok, out, _) = t.run(&["check", "shop.json"]);
     assert!(ok, "{out}");
@@ -277,7 +277,7 @@ fn import_reports_what_it_changed() {
     assert!(t.run(&["init", "b.json"]).0);
     let (ok, out, err) = t.run(&["import", "a.json", "b.json"]);
     assert!(ok, "{err}");
-    assert!(out.contains("12 renamed") && out.contains("12 tool numbers left off"), "{out}");
+    assert!(out.contains("13 renamed") && out.contains("13 tool numbers left off"), "{out}");
     let (_, out, _) = t.run(&["check", "a.json"]);
     assert!(!out.contains("warning"), "{out}");
 }
@@ -747,11 +747,12 @@ fn tool_numbers_run_to_the_hosts_range() {
     t.run(&["init", "shop.json"]);
 
     // The host's engine takes numbers 1 to 9999, so a number above the old 40 cap is one the
-    // tool may take — past the old cap's edge and at the range's top alike.
-    let (ok, _, err) = t.run(&["add", "shop.json", "--name", "big t", "--diameter", "6", "--number", "My router,90"]);
+    // tool may take — past the old cap's edge and at the range's top alike. (Not 90: the
+    // starter's laser holds T90, and a clash is refused on its own terms.)
+    let (ok, _, err) = t.run(&["add", "shop.json", "--name", "big t", "--diameter", "6", "--number", "My router,45"]);
     assert!(ok, "{err}");
     let (ok, out, _) = t.run(&["show", "shop.json", "big t"]);
-    assert!(ok && out.contains("My router: 90"), "{out}");
+    assert!(ok && out.contains("My router: 45"), "{out}");
     let (ok, _, err) = t.run(&["add", "shop.json", "--name", "top", "--diameter", "6", "--number", "My router,9999"]);
     assert!(ok, "{err}");
 
@@ -770,7 +771,7 @@ fn tool_numbers_run_to_the_hosts_range() {
     assert!(!ok);
     assert!(err.contains("1 to 9999"), "{err}");
     let (ok, out, _) = t.run(&["check", "shop.json"]);
-    assert!(ok && out.contains("14 tools"), "{out}");
+    assert!(ok && out.contains("15 tools"), "{out}");
 }
 
 #[test]
@@ -803,7 +804,8 @@ fn a_copy_takes_the_next_free_number_past_the_old_cap() {
 #[test]
 fn an_import_keeps_a_number_above_the_old_cap() {
     let t = Temp::new("import-90");
-    t.run(&["init", "shop.json"]);
+    // An empty library, so the engine's laser file arrives whole: its T90 is kept, not dropped.
+    t.run(&["init", "shop.json", "--empty"]);
 
     // The engine's own laser file, at its T90: an import keeps a number the library does not
     // already use, whatever its size — the cap never touched imports, and the next-free search

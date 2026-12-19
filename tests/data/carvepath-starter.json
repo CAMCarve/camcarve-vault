@@ -856,6 +856,71 @@
           ]
         }
       ]
+    },
+    {
+      "name": "Lasers",
+      "tools": [
+        {
+          "id": "xtool-d1-pro-10-w-laser",
+          "name": "xTool D1 Pro 10 W laser",
+          "notes": "Kerf about 0.1 mm. Speeds for 3 mm sheet at full power: check on scrap. Diode lasers don't cut clear acrylic or metal",
+          "geometry": {
+            "kind": "laser",
+            "diameter": 0.1,
+            "angle_deg": 90.0,
+            "tip_diameter": 0.0,
+            "tip_radius": 0.0,
+            "corner_radius": 0.0,
+            "flutes": 1,
+            "flute_length": 0.0
+          },
+          "cutting": [
+            {
+              "material": "Softwood",
+              "machine": "My router",
+              "pass_depth": 1.5,
+              "stepover": 0.4,
+              "rpm": 18000.0,
+              "feed": 300.0,
+              "plunge_feed": 300.0,
+              "power_pct": 100.0,
+              "passes": 2,
+              "air_assist": true
+            },
+            {
+              "material": "Hardwood",
+              "machine": "My router",
+              "pass_depth": 1.5,
+              "stepover": 0.4,
+              "rpm": 18000.0,
+              "feed": 200.0,
+              "plunge_feed": 300.0,
+              "power_pct": 100.0,
+              "passes": 3,
+              "air_assist": true
+            },
+            {
+              "material": "MDF",
+              "machine": "My router",
+              "pass_depth": 1.5,
+              "stepover": 0.4,
+              "rpm": 18000.0,
+              "feed": 240.0,
+              "plunge_feed": 300.0,
+              "power_pct": 100.0,
+              "passes": 3,
+              "air_assist": true
+            }
+          ],
+          "numbers": [
+            {
+              "machine": "My router",
+              "number": 90
+            }
+          ],
+          "units": "mm"
+        }
+      ]
     }
   ]
 }

@@ -72,7 +72,7 @@ fn the_whole_ui_flow_over_http() {
     assert_eq!(status, 200, "{body}");
     let dbs = get_json(port, "/api/dbs");
     assert_eq!(dbs["dbs"][0]["name"], "shop.json");
-    assert_eq!(dbs["dbs"][0]["tools"], 12);
+    assert_eq!(dbs["dbs"][0]["tools"], 13);
 
     // A duplicate name is refused.
     let (status, body) = req(port, "POST", "/api/new", Some(r#"{"name":"shop.json"}"#));
@@ -82,7 +82,7 @@ fn the_whole_ui_flow_over_http() {
     // The library loads and is the starter set.
     let lib = get_json(port, "/api/db/shop");
     assert_eq!(lib["version"], 1);
-    assert_eq!(lib["groups"].as_array().expect("groups").len(), 6);
+    assert_eq!(lib["groups"].as_array().expect("groups").len(), 7);
 
     // Add a tool; it auto-numbers to 13 on the one machine.
     let (status, body) = req(

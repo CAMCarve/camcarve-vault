@@ -154,9 +154,18 @@ fn is_zero_u32(v: &u32) -> bool {
 }
 
 impl Cutting {
-    /// Whether this row can cut: positive speeds, feeds and pass depth (Carvepath's own check),
-    /// and a stepover above 0 and at most the whole diameter, which Carvepath doesn't check.
-    pub fn validate(&self) -> Result<(), String> {
+    /// Whether this row can cut — Carvepath's own checks, for the tool's kind. A router row
+    /// needs positive speeds, feeds and pass depth (Carvepath's own check), and a stepover
+    /// above 0 and at most the whole diameter, which Carvepath doesn't check. A laser row needs
+    /// its speed above 0 and a power above 0 and at most 100% — nothing spins or plunges, so
+    /// rpm, plunge and pass depth mean nothing for it and the router strictness does not apply.
+    pub fn validate(&self, kind: ToolKind) -> Result<(), String> {
+        if kind == ToolKind::Laser {
+            if !(self.feed > 0.0 && self.power_pct > 0.0 && self.power_pct <= 100.0) {
+                return Err("a laser needs a speed above 0 and a power above 0 and at most 100%".into());
+            }
+            return Ok(());
+        }
         if !(self.feed > 0.0 && self.plunge_feed > 0.0 && self.rpm > 0.0 && self.pass_depth > 0.0) {
             return Err("feeds, speed and pass depth must be above 0".into());
         }
@@ -502,11 +511,8 @@ impl Library {
                 // and at most 100%. The flute rule and the router fields below do not apply to
                 // a laser — it has no flutes, and nothing spins or plunges.
                 for c in &t.cutting {
-                    if !(c.feed > 0.0 && c.power_pct > 0.0 && c.power_pct <= 100.0) {
-                        return Err(format!(
-                            "{} ({}, {}): a laser needs a speed above 0 and a power above 0 and at most 100%",
-                            t.name, c.material, c.machine
-                        ));
+                    if let Err(e) = c.validate(ToolKind::Laser) {
+                        return Err(format!("{} ({}, {}): {e}", t.name, c.material, c.machine));
                     }
                 }
                 continue;
@@ -536,13 +542,9 @@ impl Library {
                 out.push(format!("{}: {e}", t.name));
             }
             for c in &t.cutting {
-                // A laser row's rules are its speed and power, which `check` enforces; rpm,
-                // plunge and pass depth mean nothing for a laser, so the router strictness
-                // does not apply to its rows.
-                if t.geometry.kind == ToolKind::Laser {
-                    continue;
-                }
-                if let Err(e) = c.validate() {
+                // Each row is judged by its tool's kind: a laser's speed and power, a router's
+                // feeds, speed, pass depth and stepover.
+                if let Err(e) = c.validate(t.geometry.kind) {
                     out.push(format!("{} ({}, {}): {e}", t.name, c.material, c.machine));
                 }
             }

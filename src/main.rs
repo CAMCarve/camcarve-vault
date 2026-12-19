@@ -48,7 +48,10 @@ options for add and edit:
   --flute-length MM      cutting length (0: not known)
   --cutting SPEC         cutting data, repeatable:
                          material,machine,pass_depth,stepover,rpm,feed,plunge_feed
-                         (leave trailing fields empty for defaults)
+                         (leave trailing fields empty for defaults). A laser's row
+                         carries three more fields — its power, passes and air
+                         assist (yes or no) — and needs nothing else:
+                         --cutting \"MDF,My laser,,,,300,,100,2,yes\"
   --number SPEC          tool number, repeatable: machine,number (1..=40)
 
 a tool is named by KEY: its id, its name (any case), or its number on --machine
@@ -58,6 +61,8 @@ examples:
   tooldb init shop.json
   tooldb add shop.json --name \"6 mm upcut\" --group EndMills --diameter 6 --flutes 2 \\
       --cutting \"MDF,My router,1.2,0.4,18000,2400,700\"
+  tooldb add shop.json --name \"10 W laser\" --kind laser --diameter 0.1 --flutes 0 \\
+      --cutting \"MDF,My laser,,,,300,,100,2,yes\"
   tooldb list shop.json --machine \"My router\"
   tooldb edit shop.json T7 --diameter 6.35 --units mm
 ";
@@ -437,6 +442,21 @@ fn cmd_show(cli: &Cli) -> Result<ExitCode, String> {
     }
     if t.cutting.is_empty() {
         println!("cutting data: none (Carvepath will use its defaults)");
+    } else if g.kind == ToolKind::Laser {
+        // A laser row carries its speed, power, passes and air assist; rpm, plunge and pass
+        // depth mean nothing for it, so the table shows what the row has.
+        println!("  {:<16} {:<16} {:>8} {:>8} {:>7} {:>4}", "material", "machine", "speed", "power %", "passes", "air");
+        for c in &t.cutting {
+            println!(
+                "  {:<16} {:<16} {:>8} {:>8} {:>7} {:>4}",
+                c.material,
+                c.machine,
+                format_trim(c.feed),
+                format_trim(c.power_pct),
+                c.passes,
+                if c.air_assist { "yes" } else { "no" }
+            );
+        }
     } else {
         println!("cutting data:");
         println!("  {:<16} {:<16} {:>8} {:>6} {:>8} {:>8} {:>8}", "material", "machine", "pass/mm", "step", "rpm", "feed", "plunge");

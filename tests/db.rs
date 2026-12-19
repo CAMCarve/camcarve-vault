@@ -164,7 +164,32 @@ fn cutting_specs_take_defaults_for_empty_fields() {
     let machine_only = ops::parse_cutting(",Shop").expect("machine only");
     assert_eq!(machine_only.machine, "Shop");
     assert!(ops::parse_cutting("MDF,Shop,abc").is_err());
-    assert!(ops::parse_cutting("a,b,c,d,e,f,g,h").is_err());
+    assert!(ops::parse_cutting("a,b,c,d,e,f,g,h,i,j,k").is_err());
+    // A laser's row carries its power, passes and air assist after the router fields.
+    let laser = ops::parse_cutting("MDF,Shop,,,,300,,100,2,yes").expect("laser row");
+    assert_eq!(laser.feed, 300.0);
+    assert_eq!(laser.power_pct, 100.0);
+    assert_eq!(laser.passes, 2);
+    assert!(laser.air_assist);
+    assert!(ops::parse_cutting("MDF,Shop,,,,300,,100,2,soon").is_err());
+    assert!(ops::parse_cutting("MDF,Shop,,,,300,,100,x,yes").is_err());
+}
+
+#[test]
+fn a_laser_row_is_judged_as_the_engine_judges_it() {
+    // Carvepath's laser branch: a row needs its speed above 0 and a power above 0 and at most
+    // 100% — nothing spins or plunges, so rpm, plunge and pass depth mean nothing for a laser
+    // and a row with them at 0 is accepted, where the same row on a router is refused.
+    let zeroed = Cutting { rpm: 0.0, plunge_feed: 0.0, pass_depth: 0.0, feed: 300.0, power_pct: 80.0, ..Cutting::default() };
+    assert!(zeroed.validate(ToolKind::Laser).is_ok(), "the engine accepts a laser row with rpm 0");
+    assert!(zeroed.validate(ToolKind::EndMill).is_err(), "a router row still needs its speed and pass depth");
+    let no_power = Cutting { feed: 300.0, ..Cutting::default() };
+    assert!(no_power.validate(ToolKind::Laser).is_err(), "a laser needs a power above 0");
+    let over = Cutting { feed: 300.0, power_pct: 101.0, ..Cutting::default() };
+    assert!(over.validate(ToolKind::Laser).is_err(), "and at most 100%");
+    let no_speed = Cutting { feed: 0.0, power_pct: 80.0, ..Cutting::default() };
+    assert!(no_speed.validate(ToolKind::Laser).is_err(), "a laser needs a speed above 0");
+    assert!(Cutting { stepover: -2.0, ..Cutting::default() }.validate(ToolKind::EndMill).is_err());
 }
 
 #[test]
@@ -438,7 +463,12 @@ fn impossible_geometry_and_cutting_are_refused() {
     // The edges that are fine: a bull nose at a full half-diameter corner, a flat 180° drill.
     ops::add(&mut lib, &ToolSpec { kind: Some(ToolKind::BullNose), diameter: Some(6.0), corner_radius: Some(3.0), ..spec("ok1") }).expect("ok1");
     ops::add(&mut lib, &ToolSpec { kind: Some(ToolKind::Drill), angle_deg: Some(180.0), ..spec("ok2") }).expect("ok2");
-    assert!(ops::parse_cutting("MDF,R,1,-2").is_err(), "the CLI's spec is checked too");
+    // The CLI's spec is checked where the tool's kind is known: a router row with a bad
+    // stepover is refused by add, and a laser row is judged by the laser branch instead.
+    assert!(ops::parse_cutting("MDF,R,1,-2").is_ok());
+    assert!(ops::add(&mut lib, &ToolSpec { cutting: vec![ops::parse_cutting("MDF,R,1,-2").expect("parses")], ..spec("k") }).is_err());
+    let laser_row = ops::parse_cutting("MDF,R,,,,300,,100,2,yes").expect("laser row");
+    ops::add(&mut lib, &ToolSpec { kind: Some(ToolKind::Laser), diameter: Some(0.1), cutting: vec![laser_row], ..spec("l") }).expect("laser row");
 }
 
 #[test]

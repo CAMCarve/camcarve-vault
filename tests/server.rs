@@ -522,3 +522,52 @@ fn the_page_offers_every_kind() {
         assert!(kinds.contains(&format!("\"{}\"", k.word())), "the page does not offer {}", k.word());
     }
 }
+
+#[test]
+fn a_lasers_cutting_data_can_be_added_and_edited_over_http() {
+    let dir = temp_dir("laser");
+    let port = start(dir.clone());
+    let (status, body) = req(port, "POST", "/api/new", Some(r#"{"name":"shop.json"}"#));
+    assert_eq!(status, 200, "{body}");
+
+    // A laser tool with a laser row: power, passes and air assist ride in the Cutting, and
+    // the tool needs no flutes.
+    let add = serde_json::json!({
+        "name": "10 W laser", "kind": "laser", "diameter": 0.1, "flutes": 0,
+        "cutting": [{ "material": "MDF", "machine": "My laser", "pass_depth": 1.5, "stepover": 0.4,
+                      "rpm": 18000.0, "feed": 300.0, "plunge_feed": 300.0,
+                      "power_pct": 100.0, "passes": 2, "air_assist": true }],
+    });
+    let (status, _, body) = post(port, "/api/db/shop/add", "Host: localhost\r\nContent-Type: application/json\r\n", &add.to_string());
+    assert_eq!(status, 200, "{body}");
+
+    // A row with rpm and plunge at 0 — which Carvepath's laser branch accepts — is accepted
+    // too, where the router strictness would have refused it.
+    let zeroed = serde_json::json!({
+        "id": "10-w-laser",
+        "spec": { "cutting": [{ "material": "MDF", "machine": "My laser", "pass_depth": 0.0, "stepover": 0.4,
+                                "rpm": 0.0, "feed": 240.0, "plunge_feed": 0.0,
+                                "power_pct": 80.0, "passes": 3, "air_assist": false }], "replace_cutting": true },
+    });
+    let (status, body) = req(port, "PUT", "/api/db/shop/tool", Some(&zeroed.to_string()));
+    assert_eq!(status, 200, "{body}");
+    let lib = get_json(port, "/api/db/shop");
+    let t = find_tool(&lib, "10-w-laser");
+    assert_eq!(t["cutting"][0]["power_pct"], 80.0);
+    assert_eq!(t["cutting"][0]["passes"], 3);
+    assert!(t["cutting"][0].get("air_assist").is_none(), "air assist off is omitted on save");
+
+    // A row the engine would refuse — no power — is refused, and the file is untouched.
+    let powerless = serde_json::json!({
+        "id": "10-w-laser",
+        "spec": { "cutting": [{ "material": "MDF", "machine": "My laser", "pass_depth": 1.5, "stepover": 0.4,
+                                "rpm": 18000.0, "feed": 300.0, "plunge_feed": 300.0 }], "replace_cutting": true },
+    });
+    let (status, body) = req(port, "PUT", "/api/db/shop/tool", Some(&powerless.to_string()));
+    assert_eq!(status, 400, "{body}");
+    assert!(body.contains("a laser needs a speed above 0 and a power above 0"), "{body}");
+    let lib = get_json(port, "/api/db/shop");
+    assert_eq!(find_tool(&lib, "10-w-laser")["cutting"][0]["power_pct"], 80.0, "the refused edit changed nothing");
+
+    let _ = std::fs::remove_dir_all(&dir);
+}

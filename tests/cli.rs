@@ -298,3 +298,71 @@ fn import_a_vectric_database_onto_my_machine() {
     let (ok, _, err) = t.run(&["import", "shop.json", "shop.json", "--machine", "X"]);
     assert!(!ok && err.contains("--machine"), "{err}");
 }
+
+// --------------------------------------------------------------- lasers ----
+
+#[test]
+fn a_laser_tool_can_be_added_edited_and_shown() {
+    let t = Temp::new("laser");
+    t.run(&["init", "shop.json"]);
+
+    // A laser's row: feed is its speed, and the three fields after the router's carry its
+    // power, passes and air assist. A laser needs no flutes.
+    let (ok, out, err) = t.run(&[
+        "add",
+        "shop.json",
+        "--name",
+        "10 W laser",
+        "--kind",
+        "laser",
+        "--diameter",
+        "0.1",
+        "--flutes",
+        "0",
+        "--cutting",
+        "MDF,My laser,,,,300,,100,2,yes",
+    ]);
+    assert!(ok, "{err}");
+    assert!(out.contains("added"), "{out}");
+
+    // A row with rpm and plunge at 0 — which Carvepath's laser branch accepts, needing only
+    // the speed and the power — is accepted too.
+    let (ok, _, err) =
+        t.run(&["add", "shop.json", "--name", "diode", "--kind", "laser", "--diameter", "0.1", "--cutting", "MDF,My laser,,0.4,0,240,,80,3,no"]);
+    assert!(ok, "{err}");
+
+    // A row the engine would refuse: no power.
+    let (ok, _, err) =
+        t.run(&["add", "shop.json", "--name", "powerless", "--kind", "laser", "--diameter", "0.1", "--cutting", "MDF,My laser,,,,300"]);
+    assert!(!ok);
+    assert!(err.contains("a laser needs a speed above 0 and a power above 0"), "{err}");
+
+    // The same row on a router is still judged by the router's rules: rpm 0 is refused.
+    let (ok, _, err) = t.run(&["add", "shop.json", "--name", "router", "--cutting", "MDF,M,,,0,1000,300"]);
+    assert!(!ok);
+    assert!(err.contains("feeds, speed and pass depth must be above 0"), "{err}");
+
+    // show lists what a laser row carries: speed, power, passes and air assist — not the
+    // rpm, plunge and pass depth a laser does not use (the JSON below the table carries the
+    // row whole either way).
+    let (ok, out, err) = t.run(&["show", "shop.json", "10 W laser"]);
+    assert!(ok, "{err}");
+    assert!(out.contains("speed"), "{out}");
+    assert!(out.contains("power %"), "{out}");
+    assert!(out.contains("passes"), "{out}");
+    assert!(out.contains("air"), "{out}");
+    assert!(!out.contains("pass/mm"), "the table is the laser's, not the router's:\n{out}");
+    assert!(out.contains("\"power_pct\": 100"), "{out}");
+    assert!(out.contains("\"passes\": 2"), "{out}");
+    assert!(out.contains("\"air_assist\": true"), "{out}");
+
+    // edit replaces the rows with a new power; air assist off is omitted on save, as at
+    // every level of the format.
+    let (ok, _, err) = t.run(&["edit", "shop.json", "10 W laser", "--cutting", "MDF,My laser,,,,300,,60,1,no"]);
+    assert!(ok, "{err}");
+    let (ok, out, _) = t.run(&["show", "shop.json", "10 W laser"]);
+    assert!(ok);
+    assert!(out.contains("\"power_pct\": 60"), "{out}");
+    assert!(out.contains("\"passes\": 1"), "{out}");
+    assert!(!out.contains("air_assist"), "{out}");
+}

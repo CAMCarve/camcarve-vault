@@ -12,6 +12,12 @@ release workflow refuses a tag `vX.Y.Z` without a `## X.Y.Z` section.
   keeps a number above Carvepath's 1–40 panel range that it already had (the starter laser's
   T90); a number it would newly take stays within the range. A laser's geometry needs no flutes,
   as Carvepath's check says.
+- The editing surface carries the laser fields: `add` and `edit`'s `--cutting` takes a laser row's
+  power, passes and air assist as three more fields after the router's, and `show` lists a laser
+  row's speed, power, passes and air assist. The web UI's cutting form shows those fields for a
+  laser tool and lets a laser have no flutes. A row is now refused by the rules the engine applies
+  to its kind: a laser row needs only its speed above 0 and its power above 0 and at most 100,
+  where a router row still needs its speed, feed and pass depth.
 - A database file's numbers now survive a parse and a save unchanged: `serde_json` gained the
   `float_roundtrip` feature, which SolidCraft's own workspace already enables. Without it a
   number SolidCraft writes as `9.524999999999999` (0.375 in × 25.4 mm) parsed back one ULP off —

@@ -98,7 +98,14 @@ label.f .hint { font-size: 11px; opacity: .8; }
 .rows { display: flex; flex-direction: column; gap: 8px; margin-bottom: 10px; }
 .cutrow { display: grid; grid-template-columns: 1.1fr 1.1fr repeat(5, .9fr) 30px; gap: 6px; align-items: center; }
 .numrow { display: grid; grid-template-columns: 1fr 90px 30px; gap: 6px; align-items: center; }
-.cutrow input, .numrow input { padding: 6px 7px; font-size: 13px; }
+.cutrow > input, .numrow input { padding: 6px 7px; font-size: 13px; }
+/* A laser's cutting form: its speed, power, passes and air assist in place of the router's
+   pass depth, stepover, rpm and plunge. The kind decides which fields are shown, not which
+   are kept — a row carries every value either way, so switching kind never loses an edit. */
+.cutsec.laser .cutrow, .cutsec.laser .tablehead { grid-template-columns: 1.1fr 1.1fr repeat(3, .9fr) .8fr 30px; }
+.cutsec.laser .c-router { display: none; }
+.cutsec:not(.laser) .c-laser { display: none; }
+.cutrow label.c-air { display: flex; align-items: center; gap: 5px; font-size: 12.5px; color: var(--dim); }
 .rowdel { padding: 4px 0; color: var(--dim); border-color: transparent; background: transparent; }
 .rowdel:hover { color: var(--danger); }
 .addrow { width: 100%; border-style: dashed; color: var(--dim); padding: 6px; }
@@ -529,8 +536,10 @@ function editorHtml(t, groupName) {
 
     <section style="grid-column: 1 / -1">
       <h3>Cutting data</h3>
-      <div class="tablehead"><span>Material</span><span>Machine</span><span>Pass (mm)</span><span title="Fraction of the diameter; a tapered ball nose: of its ball tip">Stepover</span><span>RPM</span><span>Feed</span><span>Plunge</span><span></span></div>
+      <div id="cutSec" class="cutsec${g.kind === "laser" ? " laser" : ""}">
+      <div class="tablehead"><span>Material</span><span>Machine</span><span class="c-router">Pass (mm)</span><span class="c-router" title="Fraction of the diameter; a tapered ball nose: of its ball tip">Stepover</span><span class="c-router">RPM</span><span class="c-router">Feed</span><span class="c-laser" title="A laser's cutting speed">Speed</span><span class="c-router">Plunge</span><span class="c-laser" title="Laser power, % of full">Power %</span><span class="c-laser" title="Passes round each shape">Passes</span><span class="c-laser">Air</span><span></span></div>
       <div class="rows" id="cutRows">${cutRows}</div>
+      </div>
       <button class="addrow" id="btnAddCut">＋ Add cutting data</button>
     </section>
 
@@ -538,17 +547,21 @@ function editorHtml(t, groupName) {
 }
 
 function cutRowHtml(c) {
-  // data-o carries the row as the file has it: collectSpec sends back every field the form does
-  // not show (a laser's power, passes and air assist, and anything a newer version adds) from
-  // there, so a save never drops a field this page has no input for.
+  // data-o carries the row as the file has it: collectSpec sends back anything a newer version
+  // adds from there, so a save never drops a field this page has no input for. A laser's power,
+  // passes and air assist now have inputs of their own — the router fields and the laser fields
+  // ride in the same row, and the tool's kind decides which set the section shows.
   return `<div class="cutrow" data-o="${esc(JSON.stringify(c))}">
     <input list="materials" data-c="material" value="${esc(c.material)}" placeholder="MDF">
     <input list="machines" data-c="machine" value="${esc(c.machine)}" placeholder="machine">
-    <input type="number" step="any" data-c="pass_depth" value="${c.pass_depth}">
-    <input type="number" step="any" data-c="stepover" value="${c.stepover}">
-    <input type="number" step="any" data-c="rpm" value="${c.rpm}">
+    <input type="number" step="any" class="c-router" data-c="pass_depth" value="${c.pass_depth}">
+    <input type="number" step="any" class="c-router" data-c="stepover" value="${c.stepover}">
+    <input type="number" step="any" class="c-router" data-c="rpm" value="${c.rpm}">
     <input type="number" step="any" data-c="feed" value="${c.feed}">
-    <input type="number" step="any" data-c="plunge_feed" value="${c.plunge_feed}">
+    <input type="number" step="any" class="c-router" data-c="plunge_feed" value="${c.plunge_feed}">
+    <input type="number" step="any" min="0" max="100" class="c-laser" data-c="power_pct" value="${c.power_pct ?? 0}" title="Laser power, % of full">
+    <input type="number" step="1" min="0" class="c-laser" data-c="passes" value="${c.passes ?? 0}" title="Passes round each shape">
+    <label class="c-laser c-air" title="Laser air assist"><input type="checkbox" data-c="air_assist"${c.air_assist ? " checked" : ""}> Air</label>
     <button class="rowdel" title="Remove row">✕</button>
   </div>`;
 }
@@ -570,7 +583,20 @@ function bindEditor() {
   $("#btnDup")?.addEventListener("click", duplicateTool);
   $("#btnAddCut")?.addEventListener("click", () => {
     $("#cutRows .none")?.remove();
-    $("#cutRows").insertAdjacentHTML("beforeend", cutRowHtml({ material: "", machine: "", pass_depth: 1.5, stepover: 0.4, rpm: 18000, feed: 1000, plunge_feed: 300 }));
+    // A new laser row starts at the host's starter figures — full power, air on, two passes —
+    // so it saves as a row Carvepath's laser branch accepts; the router's defaults are unchanged.
+    const laser = $("#f-kind")?.value === "laser";
+    const row = laser
+      ? { material: "", machine: "", pass_depth: 1.5, stepover: 0.4, rpm: 18000, feed: 300, plunge_feed: 300, power_pct: 100, passes: 2, air_assist: true }
+      : { material: "", machine: "", pass_depth: 1.5, stepover: 0.4, rpm: 18000, feed: 1000, plunge_feed: 300 };
+    $("#cutRows").insertAdjacentHTML("beforeend", cutRowHtml(row));
+    markDirty();
+  });
+  // The kind decides which cutting fields a row shows: a laser's speed, power, passes and air
+  // assist in place of the router's pass depth, stepover, rpm and plunge. Nothing is
+  // re-rendered — only shown or hidden — so switching kind never loses an unsaved edit.
+  $("#f-kind")?.addEventListener("change", () => {
+    $("#cutSec")?.classList.toggle("laser", $("#f-kind").value === "laser");
     markDirty();
   });
   // Assignment, not addEventListener: the editor re-renders often and #main outlives them all.
@@ -595,17 +621,23 @@ function readNum(el, label, fallback) {
 }
 
 function collectSpec() {
+  const kind = $("#f-kind").value;
   const cutting = [...document.querySelectorAll("#cutRows .cutrow")].map((row, i) => {
     const g = (f) => row.querySelector(`[data-c="${f}"]`);
     const label = (what) => `Cutting data row ${i + 1}: ${what}`;
-    // The file's row first, so the fields the form does not show ride along unchanged; the seven
-    // inputs then overwrite what they do show.
+    // The file's row first, so anything a newer version adds rides along unchanged; the inputs
+    // then overwrite what they do show — the router's seven fields and a laser's power, passes
+    // and air assist. Hidden fields keep their values: a row carries every field when its kind
+    // changes, and the server judges a laser's row by Carvepath's laser branch.
     const keep = row.dataset.o ? JSON.parse(row.dataset.o) : {};
+    const passes = readNum(g("passes"), label("passes"), 0);
+    if (!Number.isInteger(passes) || passes < 0) throw new Error(`${label("passes")}: ${passes} is not a whole number`);
     return {
       ...keep,
       material: g("material").value.trim(), machine: g("machine").value.trim(),
       pass_depth: readNum(g("pass_depth"), label("pass depth")), stepover: readNum(g("stepover"), label("stepover")),
       rpm: readNum(g("rpm"), label("RPM")), feed: readNum(g("feed"), label("feed")), plunge_feed: readNum(g("plunge_feed"), label("plunge")),
+      power_pct: readNum(g("power_pct"), label("power"), 0), passes, air_assist: !!g("air_assist")?.checked,
     };
   });
   const numbers = [];
@@ -619,7 +651,11 @@ function collectSpec() {
     numbers.push({ machine, number });
   });
   const flutes = readNum($("#f-flutes"), "Flutes");
-  if (!Number.isInteger(flutes) || flutes < 1) throw new Error("Flutes must be a whole number, 1 or more");
+  // A laser needs no flutes — Carvepath's laser branch skips the flute rule, as Geometry's
+  // own check does; a cutter still needs at least one.
+  if (!Number.isInteger(flutes) || flutes < (kind === "laser" ? 0 : 1)) {
+    throw new Error(kind === "laser" ? "Flutes must be a whole number, 0 or more" : "Flutes must be a whole number, 1 or more");
+  }
   const units = $("#f-units").value;
   return {
     name: $("#f-name").value.trim(),
@@ -627,7 +663,7 @@ function collectSpec() {
     notes: $("#f-notes").value,
     units: units === "auto" ? null : units,
     clear_units: units === "auto",
-    kind: $("#f-kind").value,
+    kind,
     diameter: readNum($("#f-diameter"), "Diameter"), angle_deg: readNum($("#f-angle"), "Angle", 0),
     tip_diameter: readNum($("#f-tipdia"), "Tip diameter", 0), tip_radius: readNum($("#f-tiprad"), "Tip radius", 0),
     corner_radius: readNum($("#f-cornerrad"), "Corner radius", 0),

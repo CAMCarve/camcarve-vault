@@ -213,9 +213,9 @@ the wasm build imports too.
     number on each machine — numbers run 1 to 9999, the range the host's engine takes (a copy
     takes the next free number; an import leaves taken ones off);
   - a laser's passes within 1 to 100, the range Carvepath's tool commands take: a row newly given
-    more is refused, one already in a file stays and earns a warning from `check`. A laser needs
-    no flutes, and its row no rpm, plunge or pass depth — Carvepath's own check asks a laser's row
-    only for its speed and its power.
+    outside it is refused, one already in a file stays and earns a warning from `check`. A laser
+    needs no flutes, and its row no rpm, plunge or pass depth — Carvepath's own check asks a
+    laser's row only for its speed and its power.
 
   Problems already in a file are left alone until you change that part of the tool, so a file
   Carvepath wrote never becomes uneditable here; `tooldb check` lists them as warnings.

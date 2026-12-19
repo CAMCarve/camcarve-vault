@@ -538,7 +538,7 @@ function editorHtml(t, groupName) {
     </section>
 
     <section>
-      <h3>Tool numbers <span style="text-transform:none;font-weight:400">— 1 to 40, per machine</span></h3>
+      <h3>Tool numbers <span style="text-transform:none;font-weight:400">— 1 to 9999, per machine</span></h3>
       <div class="rows" id="numRows">${numRows}</div>
       <h3 class="mt">Details</h3>
       <div class="frow">
@@ -590,7 +590,7 @@ function cutRowHtml(c) {
 function numRowHtml(n) {
   return `<div class="numrow">
     <input list="machines" data-n="machine" value="${esc(n.machine)}" placeholder="machine">
-    <input type="number" step="1" min="1" max="40" data-n="number" value="${n.number}">
+    <input type="number" step="1" min="1" max="9999" data-n="number" value="${n.number}">
     <button class="rowdel" title="Remove">✕</button>
   </div>`;
 }

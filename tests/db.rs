@@ -313,7 +313,7 @@ fn a_laser_becoming_a_cutter_keeps_its_rows_untouched() {
 }
 
 #[test]
-fn number_specs_stay_in_carvepaths_range() {
+fn number_specs_are_a_machine_and_a_number() {
     // The spec's own form; the range belongs to add and edit, which know the tool's numbers.
     assert_eq!(ops::parse_number("Shop,7").expect("ok"), Number::new("Shop", 7));
     assert!(ops::parse_number(",7").is_err());
@@ -321,9 +321,11 @@ fn number_specs_stay_in_carvepaths_range() {
 }
 
 #[test]
-fn a_number_above_the_range_is_refused_only_when_the_tool_does_not_already_have_it() {
-    // Carvepath's panels offer 1..=40, but its starter laser is T90: a tool may keep a number
-    // above the range it already had, and a number it would newly take stays within it.
+fn a_number_outside_the_range_is_refused_only_when_the_tool_does_not_already_have_it() {
+    // The host's engine takes 1..=9999 — the starter laser's T90 sits inside it now, where the
+    // old 40 cap put it outside. A number a tool would newly take stays within the range; a
+    // number outside the range the tool already had is let through, as a file from elsewhere
+    // can hold one.
     let mut lib = Library::parse(CARVEPATH_LASER).expect("parse");
     let id = lib.groups[0].tools[0].id.clone();
     ops::edit(&mut lib, &id, "", &ToolSpec { notes: Some("edited".into()), ..Default::default() }).expect("an edit that names no numbers");
@@ -331,29 +333,41 @@ fn a_number_above_the_range_is_refused_only_when_the_tool_does_not_already_have_
         &mut lib,
         &id,
         "",
-        &ToolSpec { numbers: vec![ops::parse_number("My router,90").expect("n")], replace_numbers: true, ..Default::default() },
+        &ToolSpec { numbers: vec![ops::parse_number("My router,9999").expect("n")], replace_numbers: true, ..Default::default() },
     )
-    .expect("T90 as it was");
+    .expect("a number the host takes");
     let err = ops::edit(
         &mut lib,
         &id,
         "",
-        &ToolSpec { numbers: vec![ops::parse_number("My router,91").expect("n")], replace_numbers: true, ..Default::default() },
+        &ToolSpec { numbers: vec![ops::parse_number("My router,10000").expect("n")], replace_numbers: true, ..Default::default() },
     )
     .unwrap_err();
-    assert!(err.contains("1 to 40"), "{err}");
-    // A tool newly taking a number above the range is refused, laser or not.
+    assert!(err.contains("1 to 9999"), "{err}");
+    // A tool newly taking a number outside the range is refused, laser or not.
     let err = ops::add(
         &mut lib,
         &ToolSpec {
             name: Some("Diode laser".into()),
             kind: Some(ToolKind::Laser),
-            numbers: vec![ops::parse_number("My router,90").expect("n")],
+            numbers: vec![ops::parse_number("My router,0").expect("n")],
             ..Default::default()
         },
     )
     .unwrap_err();
-    assert!(err.contains("1 to 40"), "{err}");
+    assert!(err.contains("1 to 9999"), "{err}");
+    // A number outside the range a tool already had is let through: editing a file that holds
+    // one must not force the tool to re-earn its number.
+    let held = CARVEPATH_LASER.replace("\"number\": 90", "\"number\": 10000");
+    let mut lib = Library::parse(&held).expect("parse the held-outside-range file");
+    let id = lib.groups[0].tools[0].id.clone();
+    ops::edit(
+        &mut lib,
+        &id,
+        "",
+        &ToolSpec { numbers: vec![ops::parse_number("My router,10000").expect("n")], replace_numbers: true, ..Default::default() },
+    )
+    .expect("a number it already had");
 }
 
 #[test]

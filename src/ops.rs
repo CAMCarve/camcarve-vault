@@ -13,9 +13,10 @@
 use crate::db::{Cutting, Extra, Geometry, Group, LibTool, Library, Number, ToolKind, Units, VERSION};
 use crate::materials::{folded, LaserUse, Material, MaterialCategory, Materials};
 
-/// Carvepath's panels offer tool numbers 1..=TOOL_CHOICES; a number outside that range is
-/// invisible in the plugin, so it is refused here rather than silently ignored there.
-pub const MAX_TOOL_NUMBER: u32 = 40;
+/// The host's engine takes tool numbers 1..=9999 (`MAX_NUMBER` in engine-routing's tools.rs):
+/// a number outside that range is one the host refuses, so it is refused here rather than
+/// saved for the host to turn around and refuse.
+pub const MAX_TOOL_NUMBER: u32 = 9_999;
 
 /// The group `add` uses when none is given.
 pub const DEFAULT_GROUP: &str = "Ungrouped";
@@ -194,12 +195,12 @@ fn note_names(lib: &mut Library, t: &LibTool) {
     }
 }
 
-/// Numbers arriving over HTTP (the UI's editor) bypass `parse_number`, so the range Carvepath's
-/// panel offers is checked here too: a number outside 1..=MAX would save fine and then be
-/// invisible in the plugin. `before` is what the tool already carries: a number it already had
-/// is let through, as `check_new_numbers` lets a clash it already had through — the limit binds
-/// the numbers a tool newly takes, so a database that already holds one (Carvepath's own starter
-/// laser is T90) can be edited without re-earning its number.
+/// Numbers arriving over HTTP (the UI's editor) bypass `parse_number`, so the range the host's
+/// engine takes is checked here too: a number outside 1..=MAX would save fine and then be
+/// refused there. `before` is what the tool already carries: a number it already had is let
+/// through, as `check_new_numbers` lets a clash it already had through — the limit binds the
+/// numbers a tool newly takes, so a database that already holds one outside the range can be
+/// edited without re-earning it.
 fn check_numbers(before: &[Number], nums: &[Number]) -> Result<(), String> {
     for n in nums {
         if n.machine.trim().is_empty() {
@@ -207,7 +208,7 @@ fn check_numbers(before: &[Number], nums: &[Number]) -> Result<(), String> {
         }
         let had = before.iter().any(|b| b.machine.eq_ignore_ascii_case(&n.machine) && b.number == n.number);
         if !had && (n.number == 0 || n.number > MAX_TOOL_NUMBER) {
-            return Err(format!("tool numbers run from 1 to {MAX_TOOL_NUMBER} in Carvepath, not {}", n.number));
+            return Err(format!("tool numbers run from 1 to {MAX_TOOL_NUMBER}, not {}", n.number));
         }
     }
     Ok(())
@@ -368,7 +369,7 @@ pub fn delete(lib: &mut Library, key: &str, machine: &str) -> Result<(), String>
 
 /// Copy the tool `key` names, under `as_name` or else "<name> copy", into `group` or else the
 /// original's group. The copy gets a new id, and on each machine the original has a number,
-/// the next free number there (none when all 40 are taken) — never the original's.
+/// the next free number there (none when every number is taken) — never the original's.
 pub fn copy(lib: &mut Library, key: &str, machine: &str, as_name: Option<&str>, group: Option<&str>) -> Result<String, String> {
     let mut t = lib.find(key, machine).cloned().ok_or_else(|| format!("no tool matching '{key}'"))?;
     let source_group = lib.tools().find(|(_, x)| x.id == t.id).map(|(g, _)| g.name.clone()).unwrap_or_default();

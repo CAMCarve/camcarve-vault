@@ -126,15 +126,23 @@ fn the_whole_ui_flow_over_http() {
     let t = find_tool(&lib, "6-mm-upcut");
     assert_eq!(t["geometry"]["diameter"], 6.0, "the refused edit changed nothing");
 
-    // A tool number outside Carvepath's 1..=40 panel range is refused, not saved invisible.
+    // 41, once above the old Carvepath cap, is a number the tool may newly take, and so is the
+    // top of the host's range; a number above 9999 is refused, not saved invisible.
     let (status, body) = req(
         port,
         "PUT",
         "/api/db/shop/tool",
-        Some(r#"{"id":"6-mm-upcut","spec":{"numbers":[{"machine":"My router","number":41}],"replace_numbers":true}}"#),
+        Some(r#"{"id":"6-mm-upcut","spec":{"numbers":[{"machine":"My router","number":9999}],"replace_numbers":true}}"#),
+    );
+    assert_eq!(status, 200, "{body}");
+    let (status, body) = req(
+        port,
+        "PUT",
+        "/api/db/shop/tool",
+        Some(r#"{"id":"6-mm-upcut","spec":{"numbers":[{"machine":"My router","number":10000}],"replace_numbers":true}}"#),
     );
     assert_eq!(status, 400);
-    assert!(body.contains("1 to 40"), "{body}");
+    assert!(body.contains("1 to 9999"), "{body}");
     let lib = get_json(port, "/api/db/shop");
     let t = find_tool(&lib, "6-mm-upcut");
     assert_eq!(t["numbers"].as_array().expect("numbers").len(), 1, "the refused edit changed nothing");
@@ -499,15 +507,23 @@ fn the_page_saves_a_laser_without_losing_its_laser() {
         assert_eq!(row["passes"], serde_json::json!(passes), "row {i}");
         assert_eq!(row["air_assist"], serde_json::json!(true), "row {i}");
     }
-    // A number above the panel range the tool would newly take is still refused.
+    // 91, once above the old Carvepath cap, is a number the tool may newly take; a number above
+    // the host's 9999 is still refused.
     let (status, reply) = req(
         port,
         "PUT",
         "/api/db/shop/tool",
         Some(r#"{"id":"xtool-d1-pro-10-w-laser","spec":{"numbers":[{"machine":"My router","number":91}],"replace_numbers":true}}"#),
     );
+    assert_eq!(status, 200, "{reply}");
+    let (status, reply) = req(
+        port,
+        "PUT",
+        "/api/db/shop/tool",
+        Some(r#"{"id":"xtool-d1-pro-10-w-laser","spec":{"numbers":[{"machine":"My router","number":10000}],"replace_numbers":true}}"#),
+    );
     assert_eq!(status, 400);
-    assert!(reply.contains("1 to 40"), "{reply}");
+    assert!(reply.contains("1 to 9999"), "{reply}");
     let _ = std::fs::remove_dir_all(&dir);
 }
 

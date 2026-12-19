@@ -87,7 +87,7 @@ options for add and edit:
                          passes 1, as Carvepath gives a new laser's — a power or
                          passes typed as 0 is refused:
                          --cutting \"MDF,My laser,,,,300,,100,2,yes\"
-  --number SPEC          tool number, repeatable: machine,number (1..=40)
+  --number SPEC          tool number, repeatable: machine,number (1..=9999)
 
 a tool is named by KEY: its id, its name (any case), or its number on --machine
 (\"7\", \"T7\", \"#7\"). FILE defaults to ./carvepath-tools.json. A material is named by

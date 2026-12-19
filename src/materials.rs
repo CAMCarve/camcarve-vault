@@ -97,7 +97,8 @@ impl Material {
     }
 }
 
-fn folded(name: &str) -> String {
+/// A name as the host compares it: trimmed and lowercased, both sides.
+pub fn folded(name: &str) -> String {
     name.trim().to_lowercase()
 }
 

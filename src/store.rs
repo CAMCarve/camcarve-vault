@@ -30,6 +30,13 @@ pub fn save(path: &Path, lib: &Library) -> Result<(), String> {
     write_text(path, &text)
 }
 
+/// The material database's save: the same check-then-write-atomically, for `materials.json`.
+pub fn save_materials(path: &Path, db: &crate::materials::Materials) -> Result<(), String> {
+    db.check()?;
+    let text = db.to_text()?;
+    write_text(path, &text)
+}
+
 /// Write text atomically and durably, keeping an existing file's permissions.
 pub fn write_text(path: &Path, text: &str) -> Result<(), String> {
     let tmp = temp_path(path);

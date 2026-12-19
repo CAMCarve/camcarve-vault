@@ -409,3 +409,289 @@ fn laser_fields_are_refused_on_a_cutter_and_the_switch_is_announced() {
     assert!(ok);
     assert!(out.contains("pass/mm"), "the table is the cutter's now:\n{out}");
 }
+
+// ------------------------------------------------------------- materials ----
+
+#[test]
+fn material_restore_starters_makes_the_file_never_empty() {
+    let t = Temp::new("matrestore");
+    // With no file, `list` says how to make one.
+    let (ok, _, err) = t.run(&["material", "list"]);
+    assert!(!ok);
+    assert!(err.contains("restore-starters"), "{err}");
+
+    let (ok, out, err) = t.run(&["material", "restore-starters"]);
+    assert!(ok, "{err}");
+    assert!(out.contains("added 19 starter materials"), "{out}");
+    let db: serde_json::Value = serde_json::from_str(&t.read("materials.json")).expect("json");
+    assert!(db["materials"].as_array().expect("materials").len() >= 10, "a new database is never empty");
+
+    // Again: nothing to add.
+    let (ok, out, err) = t.run(&["material", "restore-starters"]);
+    assert!(ok, "{err}");
+    assert!(out.contains("already in"), "{out}");
+}
+
+#[test]
+fn material_add_edit_copy_delete() {
+    let t = Temp::new("matcrud");
+    // Adding to a folder with no materials file makes one — with the starter set.
+    let (ok, out, err) = t.run(&["material", "add", "--name", "Zelcore", "--category", "foam", "--thickness", "3/4in", "--thickness", "12"]);
+    assert!(ok, "{err}");
+    assert!(out.contains("made materials.json"), "{out}");
+    let db: serde_json::Value = serde_json::from_str(&t.read("materials.json")).expect("json");
+    let all = db["materials"].as_array().expect("materials").clone();
+    assert!(all.len() > 10, "the starter set is in it too");
+    let added = all.iter().find(|m| m["name"] == "Zelcore").expect("the new material");
+    assert_eq!(added["category"], "foam");
+    let th = added["thicknesses"].as_array().expect("thicknesses");
+    assert!((th[0].as_f64().expect("f") - 19.05).abs() < 1e-9, "3/4 in is kept as mm: {th:?}");
+    assert!((th[1].as_f64().expect("f") - 12.0).abs() < 1e-9);
+
+    // A name clash is refused, in any case.
+    let (ok, _, err) = t.run(&["material", "add", "--name", "zelcore"]);
+    assert!(!ok);
+    assert!(err.contains("already in the database"), "{err}");
+
+    // Edit by name: rename, a warning, and a cuts_like by another material's name.
+    let (ok, out, err) =
+        t.run(&["material", "edit", "Zelcore", "--name", "Zelcore HDU", "--warning", "dust is an irritant", "--cuts-like", "HDU sign foam"]);
+    assert!(ok, "{err}");
+    assert!(out.contains("updated"), "{out}");
+    let db: serde_json::Value = serde_json::from_str(&t.read("materials.json")).expect("json");
+    let m = db["materials"].as_array().expect("materials").iter().find(|m| m["name"] == "Zelcore HDU").expect("renamed");
+    assert_eq!(m["warning"], "dust is an irritant");
+    assert!(m["cuts_like"].is_string(), "{m}");
+    let like_id = m["cuts_like"].as_str().expect("id").to_string();
+    assert!(db["materials"].as_array().expect("materials").iter().any(|x| x["id"] == like_id && x["name"] == "HDU sign foam"));
+
+    // --no-cuts-like takes the answer away.
+    let (ok, _, err) = t.run(&["material", "edit", "Zelcore HDU", "--no-cuts-like"]);
+    assert!(ok, "{err}");
+    let db: serde_json::Value = serde_json::from_str(&t.read("materials.json")).expect("json");
+    let m = db["materials"].as_array().expect("materials").iter().find(|m| m["name"] == "Zelcore HDU").expect("still there");
+    assert!(m.get("cuts_like").is_none(), "{m}");
+
+    // Copy under a name, then delete it.
+    let (ok, out, err) = t.run(&["material", "copy", "zelcore hdu", "--as", "Zelcore spare"]);
+    assert!(ok, "{err}");
+    assert!(out.contains("copied zelcore hdu as"), "{out}");
+    let (ok, _, err) = t.run(&["material", "delete", "Zelcore spare"]);
+    assert!(ok, "{err}");
+    let db: serde_json::Value = serde_json::from_str(&t.read("materials.json")).expect("json");
+    assert!(!db["materials"].as_array().expect("materials").iter().any(|m| m["name"] == "Zelcore spare"));
+
+    // A bad thickness and a bad category are plain errors.
+    let (ok, _, err) = t.run(&["material", "edit", "Zelcore HDU", "--thickness", "soon"]);
+    assert!(!ok);
+    assert!(err.contains("not a thickness"), "{err}");
+    // A fraction with no unit is refused: it would read as a fraction of a millimetre.
+    let (ok, _, err) = t.run(&["material", "edit", "Zelcore HDU", "--thickness", "3/4"]);
+    assert!(!ok);
+    assert!(err.contains("not a thickness"), "{err}");
+    let (ok, _, err) = t.run(&["material", "edit", "Zelcore HDU", "--category", "cheese"]);
+    assert!(!ok);
+    assert!(err.contains("not a category"), "{err}");
+}
+
+#[test]
+fn a_copy_does_not_carry_other_names() {
+    let t = Temp::new("matcopy");
+    t.run(&["material", "restore-starters"]);
+    // The review's case: copying Softwood, whose other names include Pine. A copy that carried
+    // them over would name two materials the same — a name finds one material, as in the host's
+    // copy — so the copy gets none of them, and the original keeps its own.
+    let (ok, out, err) = t.run(&["material", "copy", "Softwood"]);
+    assert!(ok, "{err}");
+    assert!(out.contains("copied Softwood as"), "{out}");
+    let db: serde_json::Value = serde_json::from_str(&t.read("materials.json")).expect("json");
+    let all = db["materials"].as_array().expect("materials");
+    let copy = all.iter().find(|m| m["name"] == "Softwood copy").expect("the copy");
+    assert!(copy.get("other_names").is_none() || copy["other_names"].as_array().expect("names").is_empty(), "{copy}");
+    let orig = all.iter().find(|m| m["name"] == "Softwood").expect("the original");
+    assert_eq!(orig["other_names"].as_array().expect("names").len(), 4, "{orig}");
+}
+
+/// A folder with deliberate gaps in it: a cutting row no database entry answers, a material no
+/// tool holds data for, a lender (`cuts_like`) whose rows are counted for both, and a name-list
+/// gap in both directions. The report must find all of them — and only those.
+fn gapped_folder(t: &Temp) {
+    let shop = serde_json::json!({
+        "version": 1,
+        "materials": ["MDF", "Unobtainium"],
+        "machines": ["M"],
+        "groups": [{
+            "name": "G",
+            "tools": [{
+                "id": "t1", "name": "bit",
+                "geometry": {"kind": "end_mill", "diameter": 6.0, "angle_deg": 90.0, "flutes": 2},
+                "cutting": [
+                    {"material": "MDF", "machine": "M", "pass_depth": 1.0, "stepover": 0.4, "rpm": 18000.0, "feed": 2000.0, "plunge_feed": 600.0},
+                    {"material": "Birch plywood", "machine": "M", "pass_depth": 1.0, "stepover": 0.4, "rpm": 18000.0, "feed": 2000.0, "plunge_feed": 600.0},
+                    {"material": "Unobtainium", "machine": "M", "pass_depth": 1.0, "stepover": 0.4, "rpm": 18000.0, "feed": 2000.0, "plunge_feed": 600.0},
+                    {"material": "", "machine": "M", "pass_depth": 1.0, "stepover": 0.4, "rpm": 18000.0, "feed": 2000.0, "plunge_feed": 600.0},
+                ],
+                "numbers": [],
+            }],
+        }],
+    });
+    std::fs::write(t.0.join("shop.json"), serde_json::to_string_pretty(&shop).expect("json")).expect("write");
+    let mats = serde_json::json!({
+        "version": 1,
+        "materials": [
+            {"id": "mdf", "name": "MDF", "category": "wood"},
+            {"id": "birch", "name": "Birch", "category": "wood", "other_names": ["Birch plywood"], "cuts_like": "mdf"},
+            {"id": "ply", "name": "Plywood", "category": "wood"},
+        ],
+    });
+    std::fs::write(t.0.join("materials.json"), serde_json::to_string_pretty(&mats).expect("json")).expect("write");
+}
+
+#[test]
+fn check_and_list_report_coherence_on_a_gapped_folder() {
+    let t = Temp::new("matcoherence");
+    gapped_folder(&t);
+
+    let (ok, out, err) = t.run(&["check", "shop.json"]);
+    assert!(ok, "{err}");
+    // The orphan row: named by no database material, and no lender's either.
+    assert!(out.contains("cutting data names 'Unobtainium'"), "{out}");
+    // Plywood is not called unused: the tool holds a blank-material row, and a blank row serves
+    // every job in the host — no material in this folder is one the export would refuse.
+    assert!(!out.contains("Plywood: no tool holds cutting data for it"), "{out}");
+    // The name-list gaps, both directions.
+    assert!(out.contains("'Unobtainium' is in its material list but the database has no entry"), "{out}");
+    assert!(out.contains("database material 'Birch' is in no material list"), "{out}");
+    assert!(out.contains("database material 'Plywood' is in no material list"), "{out}");
+    // What is right is not warned about: MDF is listed and backed; the empty row serves any job.
+    assert!(!out.contains("'MDF' is in its material list but"), "{out}");
+    assert!(!out.contains("names ''"), "{out}");
+
+    // The usage counts fold names and reach the lender's rows: Birch serves its own row and
+    // MDF's (it cuts like MDF); MDF serves its own.
+    let (ok, out, err) = t.run(&["material", "list", "--json"]);
+    assert!(ok, "{err}");
+    let rows: Vec<serde_json::Value> = serde_json::from_str(&out).expect("json");
+    let usage = |id: &str| rows.iter().find(|m| m["id"] == id).expect("material");
+    assert_eq!(usage("mdf")["rows"], 1, "{rows:?}");
+    assert_eq!(usage("mdf")["tools"], 1);
+    assert_eq!(usage("birch")["rows"], 2, "{rows:?}");
+    assert_eq!(usage("ply")["rows"], 0);
+
+    // And the text table shows the same.
+    let (ok, out, _) = t.run(&["material", "list"]);
+    assert!(ok);
+    assert!(out.contains("Birch"), "{out}");
+    assert!(out.contains("cuts like") || out.contains("MDF"), "{out}");
+}
+
+#[test]
+fn material_delete_says_what_the_tool_databases_still_hold() {
+    let t = Temp::new("matdelete");
+    gapped_folder(&t);
+    let (ok, out, err) = t.run(&["material", "delete", "MDF"]);
+    assert!(ok, "{err}");
+    assert!(out.contains("deleted MDF"), "{out}");
+    assert!(out.contains("still name it"), "{out}");
+    assert!(out.contains("shop.json (1)"), "{out}");
+    // The material is gone from the database, and the lenders no longer name one.
+    let db: serde_json::Value = serde_json::from_str(&t.read("materials.json")).expect("json");
+    let all = db["materials"].as_array().expect("materials");
+    assert!(!all.iter().any(|m| m["name"] == "MDF"));
+    assert!(!all.iter().any(|m| m.get("cuts_like").is_some()), "{all:?}");
+    // The tool database is untouched: the CLI leaves its rows for `check` to find.
+    let shop: serde_json::Value = serde_json::from_str(&t.read("shop.json")).expect("json");
+    let rows = &shop["groups"][0]["tools"][0]["cutting"];
+    assert_eq!(rows.as_array().expect("cutting").len(), 4);
+}
+
+#[test]
+fn material_commands_take_an_explicit_file() {
+    let t = Temp::new("matfile");
+    let (ok, out, err) = t.run(&["material", "restore-starters", "--materials", "elsewhere.json"]);
+    assert!(ok, "{err}");
+    assert!(out.contains("elsewhere.json"), "{out}");
+    assert!(t.0.join("elsewhere.json").exists());
+    assert!(!t.0.join("materials.json").exists(), "the default file is not touched");
+    // The folder beside the file is scanned for usage, not the cwd's.
+    let (ok, out, err) = t.run(&["material", "list", "--materials", "elsewhere.json"]);
+    assert!(ok, "{err}");
+    assert!(out.contains("Softwood"), "{out}");
+}
+
+#[test]
+fn check_notes_a_materials_file_it_cannot_read_without_failing() {
+    let t = Temp::new("matbrokenmats");
+    let (ok, _, err) = t.run(&["init", "shop.json"]);
+    assert!(ok, "{err}");
+    // A materials.json that cannot be read beside the file: a note, not a failed check — the
+    // tool file is fine, and the report was never meant to change the exit code.
+    std::fs::write(t.0.join("materials.json"), [0xff, 0xfe, 0xfd]).expect("write");
+    let (ok, out, err) = t.run(&["check", "shop.json"]);
+    assert!(ok, "the check must still pass: {out}{err}");
+    assert!(err.contains("materials.json"), "{err}");
+    assert!(err.contains("can't be read"), "{err}");
+    // Given explicitly with --materials, reading it is the question — and it fails.
+    let (ok, _, err) = t.run(&["check", "shop.json", "--materials", "materials.json"]);
+    assert!(!ok);
+    assert!(err.contains("materials.json"), "{err}");
+}
+
+#[test]
+fn material_list_says_when_the_folder_holds_no_tool_databases() {
+    let t = Temp::new("matnolib");
+    t.run(&["material", "restore-starters"]);
+    // A folder with materials.json and no tool database beside it — SolidCraft keeps its
+    // materials.json beside the tool-libraries folder, not inside it. Every material would
+    // count as unused; instead the note says there is nothing to count against, and the table
+    // is still there.
+    let (ok, out, err) = t.run(&["material", "list"]);
+    assert!(ok, "{err}");
+    assert!(err.contains("no tool databases"), "{err}");
+    assert!(out.contains("Softwood"), "{out}");
+}
+
+#[test]
+fn names_are_counted_the_way_the_host_counts_them() {
+    let t = Temp::new("matfolded");
+    // A folder where a cutting row is named " mdf " — trimmed and lowercased, the host counts
+    // it as MDF — and a list entry "MDF".
+    let shop = serde_json::json!({
+        "version": 1,
+        "materials": ["MDF"],
+        "machines": ["M"],
+        "groups": [{
+            "name": "G",
+            "tools": [{
+                "id": "t1", "name": "bit",
+                "geometry": {"kind": "end_mill", "diameter": 6.0, "angle_deg": 90.0, "flutes": 2},
+                "cutting": [
+                    {"material": " mdf ", "machine": "M", "pass_depth": 1.0, "stepover": 0.4, "rpm": 18000.0, "feed": 2000.0, "plunge_feed": 600.0},
+                ],
+                "numbers": [],
+            }],
+        }],
+    });
+    std::fs::write(t.0.join("shop.json"), serde_json::to_string_pretty(&shop).expect("json")).expect("write");
+    let mats = serde_json::json!({
+        "version": 1,
+        "materials": [
+            {"id": "mdf", "name": "MDF", "category": "wood"},
+            {"id": "ply", "name": "Plywood", "category": "wood"},
+        ],
+    });
+    std::fs::write(t.0.join("materials.json"), serde_json::to_string_pretty(&mats).expect("json")).expect("write");
+
+    // The report's usage counts the folded row for MDF.
+    let (ok, out, err) = t.run(&["material", "list", "--json"]);
+    assert!(ok, "{err}");
+    let rows: Vec<serde_json::Value> = serde_json::from_str(&out).expect("json");
+    let mdf = rows.iter().find(|m| m["id"] == "mdf").expect("mdf");
+    assert_eq!(mdf["rows"], 1, "{rows:?}");
+
+    // And the CLI's delete note counts it too: the rows a delete leaves behind are counted as
+    // the host counts them.
+    let (ok, out, err) = t.run(&["material", "delete", "MDF"]);
+    assert!(ok, "{err}");
+    assert!(out.contains("shop.json (1)"), "{out}");
+}

@@ -27,7 +27,7 @@ use std::path::Path;
 use serde::Serialize;
 
 use crate::db::Library;
-use crate::materials::{Material, Materials};
+use crate::materials::{folded, Material, Materials};
 
 /// How much of the folder one material serves.
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -67,7 +67,9 @@ pub struct Coherence {
     pub dbs: usize,
     pub usage: Vec<Usage>,
     pub orphans: Vec<OrphanRow>,
-    /// Materials no cutting row serves.
+    /// Materials no cutting row serves. Empty when the folder holds no tool database, or when
+    /// any tool holds a blank-material row — a blank row serves every job, and an empty folder
+    /// counts nothing.
     pub unused: Vec<String>,
     pub gaps: Vec<ListGap>,
 }
@@ -117,10 +119,11 @@ fn serving_names<'a>(db: &'a Materials, m: &'a Material) -> Vec<&'a str> {
 }
 
 /// Whether a cutting row's material serves `m`: one of its names, or one of the material it cuts
-/// like's. An empty material serves every material and is left out.
+/// like's — compared as the host compares them, trimmed and lowercased on both sides. An empty
+/// material serves every material and is left out.
 fn serves_row(db: &Materials, m: &Material, row_material: &str) -> bool {
-    let r = row_material.trim();
-    !r.is_empty() && serving_names(db, m).iter().any(|n| n.eq_ignore_ascii_case(r))
+    let r = folded(row_material);
+    !r.is_empty() && serving_names(db, m).iter().any(|n| folded(n) == r)
 }
 
 /// The report over every tool database of a folder against its material database. `dbs` pairs
@@ -159,7 +162,13 @@ pub fn report(dbs: &[(&str, &Library)], db: &Materials) -> Coherence {
         }
     }
 
-    let unused: Vec<String> = usage.iter().filter(|u| u.rows == 0).map(|u| u.name.clone()).collect();
+    // A blank-material row serves every job in the host (cutting_for's last step), so with one
+    // in the folder no material is one the export would refuse; and with no tool database in
+    // the folder there is nothing to count against at all. Either way nothing is called unused
+    // — the CLI and the page say which of the two it was, from `dbs`.
+    let blank_row = dbs.iter().any(|(_, lib)| lib.tools().any(|(_, t)| t.cutting.iter().any(|c| c.material.trim().is_empty())));
+    let unused: Vec<String> =
+        if dbs.is_empty() || blank_row { Vec::new() } else { usage.iter().filter(|u| u.rows == 0).map(|u| u.name.clone()).collect() };
 
     // List gaps: each database's material names against the database's entries, by any name.
     let mut gaps = Vec::new();
@@ -203,12 +212,14 @@ pub fn scan_folder(dir: &Path, materials_file: &str) -> (Vec<(String, Library)>,
     (libs, notes)
 }
 
-/// Cutting rows across the libraries that name any of `names` (any case), per database file
-/// name: what a deleted material still leaves behind in the folder's tool databases.
+/// Cutting rows across the libraries that name any of `names` — compared as the host compares
+/// them, trimmed and lowercased on both sides — per database file name: what a deleted material
+/// still leaves behind in the folder's tool databases.
 pub fn rows_naming(libs: &[(&str, &Library)], names: &[String]) -> Vec<(String, usize)> {
+    let wanted: Vec<String> = names.iter().map(|n| folded(n)).collect();
     libs.iter()
         .map(|(file, lib)| {
-            let n = lib.tools().map(|(_, t)| t.cutting.iter().filter(|c| names.iter().any(|m| c.material.eq_ignore_ascii_case(m))).count()).sum();
+            let n = lib.tools().map(|(_, t)| t.cutting.iter().filter(|c| wanted.iter().any(|m| folded(&c.material) == *m)).count()).sum();
             (file.to_string(), n)
         })
         .filter(|(_, n)| *n > 0)

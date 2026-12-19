@@ -11,7 +11,7 @@
 //! `&mut Materials`: every one leaves the database in a state `Materials::check` accepts.
 
 use crate::db::{Cutting, Extra, Geometry, Group, LibTool, Library, Number, ToolKind, Units, VERSION};
-use crate::materials::{LaserUse, Material, MaterialCategory, Materials};
+use crate::materials::{folded, LaserUse, Material, MaterialCategory, Materials};
 
 /// Carvepath's panels offer tool numbers 1..=TOOL_CHOICES; a number outside that range is
 /// invisible in the plugin, so it is refused here rather than silently ignored there.
@@ -488,21 +488,24 @@ pub fn import(lib: &mut Library, other: &Library, group_pref: Option<&str>) -> R
     Ok(report)
 }
 
-/// Take every cutting row naming any of `names` (any case) out of a library, and the name-list
-/// entries for them: the folder-wide half of removing a material database entry. Returns the
-/// rows removed and the list entries removed. Tools themselves are never removed.
+/// Take every cutting row naming any of `names` out of a library, and the name-list entries for
+/// them: the folder-wide half of removing a material database entry. Names are compared as the
+/// host compares them — trimmed and lowercased on both sides — so a row named `"MDF "` goes with
+/// `"MDF"`, as the host's lookup counts it. Returns the rows removed and the list entries removed.
+/// Tools themselves are never removed.
 pub fn drop_material(lib: &mut Library, names: &[String]) -> (usize, Vec<String>) {
+    let wanted: Vec<String> = names.iter().map(|n| folded(n)).collect();
     let mut rows = 0;
     for g in &mut lib.groups {
         for t in &mut g.tools {
             let before = t.cutting.len();
-            t.cutting.retain(|c| !names.iter().any(|m| c.material.eq_ignore_ascii_case(m)));
+            t.cutting.retain(|c| !wanted.iter().any(|m| folded(&c.material) == *m));
             rows += before - t.cutting.len();
         }
     }
     let mut listed = Vec::new();
     lib.materials.retain(|m| {
-        if names.iter().any(|n| m.eq_ignore_ascii_case(n)) {
+        if wanted.iter().any(|n| folded(m) == *n) {
             listed.push(m.clone());
             false
         } else {
@@ -540,23 +543,24 @@ pub struct MaterialSpec {
     pub clear_cuts_like: bool,
 }
 
-/// One thickness as it is meant to be typed: a number, optionally a fraction (`3/4`), with an
-/// optional unit — bare is millimetres, `in`, `inch` or `"` is inches, kept as mm (× 25.4). The
-/// page's thickness field uses the same grammar.
+/// One thickness as it is meant to be typed: a number, optionally a fraction (`3/4in`), with an
+/// optional unit — bare numbers are millimetres, `in`, `inch` or `"` is inches, kept as mm
+/// (× 25.4). A fraction with no unit is refused — nobody means three quarters of a millimetre.
+/// The page's thickness field uses the same grammar.
 pub fn parse_thickness(entry: &str) -> Result<f64, String> {
     let s = entry.trim();
-    let (num, scale) = if let Some(rest) = s.strip_suffix('"') {
-        (rest.trim(), 25.4)
+    let (num, scale, unit) = if let Some(rest) = s.strip_suffix('"') {
+        (rest.trim(), 25.4, true)
     } else {
         let lower = s.to_ascii_lowercase();
         if lower.ends_with("inch") {
-            (s[..s.len() - 4].trim(), 25.4)
+            (s[..s.len() - 4].trim(), 25.4, true)
         } else if lower.ends_with("in") {
-            (s[..s.len() - 2].trim(), 25.4)
+            (s[..s.len() - 2].trim(), 25.4, true)
         } else if lower.ends_with("mm") {
-            (s[..s.len() - 2].trim(), 1.0)
+            (s[..s.len() - 2].trim(), 1.0, true)
         } else {
-            (s, 1.0)
+            (s, 1.0, false)
         }
     };
     if num.is_empty() {
@@ -564,6 +568,10 @@ pub fn parse_thickness(entry: &str) -> Result<f64, String> {
     }
     let value = match num.split_once('/') {
         Some((a, b)) => {
+            // A bare fraction would read as a fraction of a millimetre, which nobody means.
+            if !unit {
+                return Err(format!("'{entry}' is not a thickness — give a fraction a unit, as in 3/4in"));
+            }
             let (a, b) = (a.trim().parse::<f64>(), b.trim().parse::<f64>());
             match (a, b) {
                 (Ok(a), Ok(b)) if b != 0.0 => a / b,
@@ -618,10 +626,12 @@ fn apply_material_spec(db: &Materials, m: &mut Material, s: &MaterialSpec) -> Re
     Ok(())
 }
 
-/// A material's names against every material but its own: only a name it would newly take must
-/// be free, so a material that already shares one (from an older file) can still be saved.
+/// A material's names against every material but its own, compared as the host compares them:
+/// only a name it would newly take must be free, so a material that already shares one (from an
+/// older file) can still be saved.
 fn material_name_taken(db: &Materials, name: &str, except_id: Option<&str>) -> bool {
-    db.materials.iter().any(|m| Some(m.id.as_str()) != except_id && m.names().any(|n| n.eq_ignore_ascii_case(name)))
+    let name = folded(name);
+    db.materials.iter().any(|m| Some(m.id.as_str()) != except_id && m.names().any(|n| folded(n) == name))
 }
 
 /// Add a material. Returns its new id.
@@ -658,8 +668,9 @@ pub fn mat_edit(db: &mut Materials, key: &str, s: &MaterialSpec) -> Result<(), S
 }
 
 /// Copy the material `key` names, under `as_name` or else "<name> copy". The copy gets a new id;
-/// everything else — its names, thicknesses, notes, warning, the laser answer and what it cuts
-/// like — carries over.
+/// thicknesses, notes, warning, the laser answer and what it cuts like carry over. Its other
+/// names do not: a name finds one material, as in the host's copy, and a copy that kept them
+/// would name two materials the same — which check refuses, and rightly so.
 pub fn mat_copy(db: &mut Materials, key: &str, as_name: Option<&str>) -> Result<String, String> {
     let mut m = db.find(key).cloned().ok_or_else(|| format!("no material matching '{key}'"))?;
     let name = match as_name.map(str::trim).filter(|n| !n.is_empty()) {
@@ -680,6 +691,7 @@ pub fn mat_copy(db: &mut Materials, key: &str, as_name: Option<&str>) -> Result<
     };
     m.name = name;
     m.id = db.fresh_id(&m.name);
+    m.other_names = Vec::new();
     db.materials.push(m.clone());
     db.check()?;
     Ok(m.id)

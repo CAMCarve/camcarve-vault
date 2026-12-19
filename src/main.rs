@@ -58,7 +58,7 @@ options for material add and edit:
   --other-name NAME      another name that finds it, repeatable (replaces the whole set)
   --thickness T          a sheet thickness, repeatable (replaces the whole set): a number is
                          mm; inches may be typed as a fraction or decimal with in or \"
-                         (3/4, 0.75in, 19mm) — kept as mm
+                         (3/4in, 0.75in, 19mm) — kept as mm
   --notes TEXT           free-form notes
   --warning TEXT         a hazard to show when it is picked
   --laser YES|NO|UNKNOWN whether a laser may cut it
@@ -631,12 +631,27 @@ fn cmd_check(cli: &Cli) -> Result<ExitCode, String> {
         None => folder_materials(&path),
     };
     if let Some(mat_path) = mat_path {
-        let mats = load_materials(&mat_path)?;
+        // A material database that cannot be read is a note, not a failed check — the tool file
+        // is fine, and the report was never meant to change the exit code — unless --materials
+        // named it, and then reading it is the question.
+        let mats = match load_materials(&mat_path) {
+            Ok(m) => m,
+            Err(e) => {
+                if cli.get("materials").is_some() {
+                    return Err(e);
+                }
+                eprintln!("note: {e} — the coherence report is skipped");
+                return Ok(ExitCode::SUCCESS);
+            }
+        };
         let (libs, notes) = tooldb::coherence::scan_folder(folder_of(&path), tooldb::materials::MATERIALS_FILE);
         let pairs: Vec<(&str, &Library)> = libs.iter().map(|(n, l)| (n.as_str(), l)).collect();
         let report = tooldb::coherence::report(&pairs, &mats);
         for n in &notes {
             eprintln!("note: {n}");
+        }
+        if report.dbs == 0 {
+            eprintln!("note: no tool databases in this folder — nothing here counts the materials' cutting data");
         }
         for w in report.warnings() {
             println!("warning: {w}");
@@ -736,6 +751,11 @@ fn cmd_material_list(cli: &Cli) -> Result<ExitCode, String> {
     let report = tooldb::coherence::report(&pairs, &db);
     for n in &notes {
         eprintln!("note: {n}");
+    }
+    if libs.is_empty() {
+        // SolidCraft keeps materials.json beside the tool-libraries folder, not inside it: a
+        // folder with no tool database counts nothing, and says so rather than showing zero.
+        eprintln!("note: no tool databases in this folder — nothing here counts the materials' cutting data");
     }
     if cli.has("json") {
         let out: Vec<serde_json::Value> = db

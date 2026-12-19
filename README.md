@@ -120,7 +120,7 @@ Material options (`material add`, `material edit`):
 | `--name` | material name (add: required; edit: rename) |
 | `--category` | `wood`, `plastic`, `metal`, `foam`, `composite`, `other` |
 | `--other-name` | another name that finds it, repeatable (replaces the whole set) |
-| `--thickness` | a sheet thickness, repeatable (replaces the whole set): a number is mm; inches may be typed as a fraction or decimal with `in` or `"` (`3/4`, `0.75in`, `19mm`) — kept as mm |
+| `--thickness` | a sheet thickness, repeatable (replaces the whole set): a number is mm; inches may be typed as a fraction or decimal with `in` or `"` (`3/4in`, `0.75in`, `19mm`) — kept as mm |
 | `--notes` / `--warning` | free-form notes; a hazard to show when it is picked |
 | `--laser` | `yes`, `no` or `unknown` — whether a laser may cut it |
 | `--cuts-like` | the material this one cuts like, by id or name (edit: `--no-cuts-like` takes the answer away) |

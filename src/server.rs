@@ -599,8 +599,10 @@ where
 
 /// Remove a material from the database, and — the cascade — its cutting rows and name-list
 /// entries from every tool database of the folder, which is what makes the removal a removal
-/// rather than a rename: the reply says what went where. The tool databases are saved first, so
-/// a failure part-way leaves the folder where `check` can still see the whole picture.
+/// rather than a rename: the reply says what went where. Every file is prepared and checked
+/// before the first one is written, so a database that cannot hold the removal names itself and
+/// nothing has been touched; the tool databases are then saved first and materials.json last,
+/// and a write that fails names the file and the ones already changed.
 fn delete_material(dir: &Path, id: &str, if_match: Option<&str>) -> ApiResult {
     let mat_path = materials_path(dir);
     let _guard = write_lock();
@@ -611,21 +613,41 @@ fn delete_material(dir: &Path, id: &str, if_match: Option<&str>) -> ApiResult {
     let id = id.trim();
     let names: Vec<String> = db.find(id).map(|m| m.names().map(str::to_string).collect()).ok_or_else(|| format!("no material matching '{id}'"))?;
     let unlinked = ops::mat_delete(&mut db, id)?;
+    // Prepare: drop the material from every tool database of the folder that holds it, and check
+    // the result before anything is written — a database that cannot hold the removal (a row of
+    // its own that check refuses) names itself, and the folder is untouched.
     let (libs, notes) = coherence::scan_folder(dir, MATERIALS_FILE);
-    let mut rows = 0usize;
-    let mut touched = Vec::new();
+    let mut plan: Vec<(String, Library, usize, Vec<String>)> = Vec::new();
     for (name, mut lib) in libs {
         let (gone, listed) = ops::drop_material(&mut lib, &names);
         if gone == 0 && listed.is_empty() {
             continue;
         }
-        lib.check()?;
-        store::save(&dir.join(&name), &lib)?;
+        lib.check().map_err(|e| format!("{name}: {e}"))?;
+        plan.push((name, lib, gone, listed));
+    }
+    // Write: tool databases first, materials.json last, so a failure part-way leaves the folder
+    // where check can still see the whole picture. A write that fails says which files were
+    // already changed.
+    let mut touched: Vec<String> = Vec::new();
+    let mut rows = 0usize;
+    let mut dbs = Vec::new();
+    for (name, lib, gone, listed) in &plan {
+        if let Err(e) = store::save(&dir.join(name), lib) {
+            let n = touched.len();
+            let before = if n == 0 {
+                String::new()
+            } else {
+                format!(" — and {n} {} already changed: {}", if n == 1 { "file was" } else { "files were" }, touched.join(", "))
+            };
+            return Err(ApiError("400 Bad Request", format!("{name} can't be written{before}: {e}")));
+        }
+        touched.push(name.clone());
         rows += gone;
-        touched.push(serde_json::json!({ "name": name, "rows": gone, "listed": listed }));
+        dbs.push(serde_json::json!({ "name": name, "rows": gone, "listed": listed }));
     }
     store::save_materials(&mat_path, &db)?;
-    Ok(serde_json::json!({ "ok": true, "rows": rows, "dbs": touched, "unlinked": unlinked, "notes": notes }))
+    Ok(serde_json::json!({ "ok": true, "rows": rows, "dbs": dbs, "unlinked": unlinked, "notes": notes }))
 }
 
 fn list_dbs(dir: &Path) -> Result<serde_json::Value, String> {

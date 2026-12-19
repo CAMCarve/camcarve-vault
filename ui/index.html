@@ -790,22 +790,24 @@ let matReport = null;  // the folder's coherence report: usage counts and the wa
 const MAT_CATEGORIES = ["wood", "plastic", "metal", "foam", "composite", "other"];
 const LASER_ANSWERS = [["unknown", "Not known — check with the maker first"], ["yes", "Yes"], ["no", "No"]];
 
-// A thickness as it is meant to be typed: a number, optionally a fraction (3/4), with an optional
-// unit — bare is mm; in, inch or " is inches, kept as mm (× 25.4). The same grammar as the CLI.
+// A thickness as it is meant to be typed: a number, optionally a fraction (3/4in), with an
+// optional unit — bare numbers are mm; in, inch or " is inches, kept as mm (× 25.4). A fraction
+// with no unit is refused: nobody means three quarters of a millimetre. The same grammar as the CLI.
 function parseThickness(entry) {
   const s = String(entry).trim();
-  let num = s, scale = 1;
-  if (s.endsWith('"')) { num = s.slice(0, -1).trim(); scale = 25.4; }
+  let num = s, scale = 1, unit = false;
+  if (s.endsWith('"')) { num = s.slice(0, -1).trim(); scale = 25.4; unit = true; }
   else {
     const lower = s.toLowerCase();
-    if (lower.endsWith("inch")) { num = s.slice(0, -4).trim(); scale = 25.4; }
-    else if (lower.endsWith("in")) { num = s.slice(0, -2).trim(); scale = 25.4; }
-    else if (lower.endsWith("mm")) { num = s.slice(0, -2).trim(); scale = 1; }
+    if (lower.endsWith("inch")) { num = s.slice(0, -4).trim(); scale = 25.4; unit = true; }
+    else if (lower.endsWith("in")) { num = s.slice(0, -2).trim(); scale = 25.4; unit = true; }
+    else if (lower.endsWith("mm")) { num = s.slice(0, -2).trim(); scale = 1; unit = true; }
   }
   if (!num) throw new Error(`'${entry}' is not a thickness`);
   let value;
   const frac = num.split("/");
   if (frac.length === 2) {
+    if (!unit) throw new Error(`'${entry}' is not a thickness — give a fraction a unit, as in 3/4in`);
     const a = Number(frac[0]), b = Number(frac[1]);
     if (!Number.isFinite(a) || !Number.isFinite(b) || b === 0) throw new Error(`'${entry}' is not a thickness`);
     value = a / b;
@@ -828,6 +830,8 @@ async function reloadMat() {
   if (matDb) {
     try { matReport = await call("GET", "/api/coherence"); } catch { matReport = null; }
   }
+  // The form is about to show the file, so nothing here counts as unsaved.
+  matDirty = false;
   renderMatStatus();
   renderMatWarn();
   renderMatDbList();
@@ -861,6 +865,14 @@ function renderMatStatus() {
 
 function renderMatWarn() {
   const el = $("#matWarn");
+  // No tool database beside the file — as in SolidCraft's data folder, which keeps its
+  // materials.json beside the tool-libraries folder, not inside it: there is nothing to count
+  // the materials against, and calling every material unused would say nothing true.
+  if (matReport && matReport.dbs === 0) {
+    el.hidden = false;
+    el.innerHTML = `<summary>No tool databases in this folder — nothing here counts the materials' cutting data</summary>`;
+    return;
+  }
   const warnings = matReport?.warnings || [];
   if (!warnings.length) { el.hidden = true; el.innerHTML = ""; return; }
   el.hidden = false;
@@ -895,8 +907,8 @@ function renderMatForm() {
     <div class="matgrid">
       <label>Name<input id="mf-name" value="${esc(m.name)}" autocomplete="off"></label>
       <label>Category<select id="mf-category">${MAT_CATEGORIES.map((c) => `<option value="${c}"${c === m.category ? " selected" : ""}>${c}</option>`).join("")}</select></label>
-      <label>Other names<span class="hint">comma-separated; any of them finds it</span><input id="mf-othernames" value="${esc((m.other_names || []).join(", "))}" autocomplete="off"></label>
-      <label>Thicknesses (mm)<span class="hint">comma-separated: 19, 3/4, 12.7mm, 0.75in — inches are kept as mm</span><input id="mf-thicknesses" value="${esc((m.thicknesses || []).map(fmt).join(", "))}" autocomplete="off"></label>
+      <label>Other names<span class="hint">semicolon-separated, so a name may hold a comma; any of them finds it</span><input id="mf-othernames" value="${esc((m.other_names || []).join("; "))}" autocomplete="off"></label>
+      <label>Thicknesses (mm)<span class="hint">comma-separated: 19, 3/4in, 12.7mm, 0.75in — inches are kept as mm</span><input id="mf-thicknesses" value="${esc((m.thicknesses || []).map(fmt).join(", "))}" autocomplete="off"></label>
       <label>Laser<select id="mf-laser">${LASER_ANSWERS.map(([v, l]) => `<option value="${v}"${(m.laser || "unknown") === v ? " selected" : ""}>${l}</option>`).join("")}</select></label>
       <label>Cuts like<select id="mf-cutslike">${likeOpts.join("")}</select></label>
       <label style="grid-column: 1 / -1">Notes<textarea id="mf-notes" rows="2">${esc(m.notes || "")}</textarea></label>
@@ -917,13 +929,25 @@ function renderMatForm() {
   $("#btnMatCancel").addEventListener("click", () => { matSel = null; matDirty = false; renderMatDbList(); renderMatForm(); });
 }
 
+// The thickness field shows each number rounded to three decimals, and a save must not let that
+// rounding reach the file: an entry whose text is what the form showed for one of the file's
+// numbers keeps the file's number, and only text the form never showed is parsed. A field left
+// untouched sends the file's own numbers exactly as they are.
+function thicknessesFromField() {
+  const orig = (matDb?.materials.find((x) => x.id === matSel)?.thicknesses) || [];
+  const text = $("#mf-thicknesses").value;
+  if (text === orig.map(fmt).join(", ")) return orig;
+  const shown = new Map(orig.map((v) => [fmt(v), v]));
+  return text.split(",").map((s) => s.trim()).filter(Boolean).map((s) => (shown.has(s) ? shown.get(s) : parseThickness(s)));
+}
+
 function collectMatSpec() {
   const cutsLike = $("#mf-cutslike").value;
   return {
     name: $("#mf-name").value.trim(),
     category: $("#mf-category").value,
-    other_names: $("#mf-othernames").value.split(",").map((s) => s.trim()).filter(Boolean),
-    thicknesses: $("#mf-thicknesses").value.split(",").map((s) => s.trim()).filter(Boolean).map(parseThickness),
+    other_names: $("#mf-othernames").value.split(";").map((s) => s.trim()).filter(Boolean),
+    thicknesses: thicknessesFromField(),
     notes: $("#mf-notes").value,
     warning: $("#mf-warning").value,
     laser: $("#mf-laser").value,
@@ -935,6 +959,7 @@ function collectMatSpec() {
 async function saveMaterial() {
   let spec;
   try { spec = collectMatSpec(); } catch (e) { toast(String(e.message || e), true); return; }
+  if (!spec.name) { toast("A material needs a name — the Name field is empty.", true); return; }
   try {
     await api("PUT", "/api/materials/material", { id: matSel, spec }, matTag);
     matDirty = false;
@@ -955,10 +980,17 @@ async function onMatConflict(e) {
   return true;
 }
 
+// The materials manager's guard, as the tool editor's confirmDiscard: unsaved edits are lost
+// only after a yes — every flow below ends in reloadMat, which renders the file as it is.
+function confirmMatDiscard() {
+  return !matDirty || confirm("You have unsaved changes to a material. Discard them?");
+}
+
 async function addMatToDb() {
   const name = $("#newMaterialName").value.trim();
   if (!name) { toast("Give the material a name.", true); return; }
   if (!matDb) return;
+  if (!confirmMatDiscard()) return;
   try {
     await api("POST", "/api/materials/add", { spec: { name } }, matTag);
     $("#newMaterialName").value = "";
@@ -973,6 +1005,7 @@ async function copyMat(row) {
   if (!m) return;
   const name = prompt("Name for the copy:", `${m.name} copy`);
   if (name === null) return;
+  if (!confirmMatDiscard()) return;
   try {
     const r = await api("POST", "/api/materials/copy", { id, name: name.trim() || undefined }, matTag);
     await reloadMat();
@@ -987,9 +1020,14 @@ async function deleteMat(row) {
   const m = matDb.materials.find((x) => x.id === id);
   if (!m) return;
   if (!confirm(`Remove material '${m.name}'? It leaves materials.json, and its cutting rows and list entries go with it in every tool database of this folder. This cannot be undone.`)) return;
+  if (!confirmMatDiscard()) return;
+  // The delete rewrites the open tool database too, and the page reloads it after — so unsaved
+  // tool edits are asked for first, rather than lost by a delete they never asked for.
+  if (dbName && dirty && !confirm(`The delete also rewrites ${baseName(dbName)}. The unsaved edits in the tool editor will be lost. Continue?`)) return;
   try {
     const r = await api("POST", "/api/materials/delete", { id }, matTag);
     await reloadMat();
+    if (dbName) await reload(selected);
     const touched = (r.data.dbs || []).length;
     toast(r.data.rows > 0 ? `Removed ${m.name} — ${rowsWord(r.data.rows)} deleted in ${touched} ${touched === 1 ? "file" : "files"}` : `Removed ${m.name}`);
     if ((r.data.unlinked || []).length) toast(`No longer cut like: ${r.data.unlinked.join(", ")}`, false, 8000);
@@ -1005,6 +1043,7 @@ async function createMatDb() {
 }
 
 async function restoreMatStarters() {
+  if (!confirmMatDiscard()) return;
   try {
     const r = await api("POST", "/api/materials/restore-starters", {}, matTag);
     await reloadMat();

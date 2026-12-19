@@ -660,14 +660,15 @@ fn the_coherence_report_over_http() {
     assert_eq!(orphans.len(), 1, "{rep}");
     assert_eq!(orphans[0]["material"], "Unobtainium");
     assert_eq!(orphans[0]["tool"], "bit");
-    // The unused material and the list gaps.
-    assert_eq!(rep["unused"], serde_json::json!(["Plywood"]));
+    // Nothing is unused: the tool holds a blank-material row, and a blank row serves every job
+    // in the host — no material in this folder is one the export would refuse. And the list gaps.
+    assert_eq!(rep["unused"], serde_json::json!([]), "{rep}");
     assert_eq!(rep["gaps"][0]["unknown"], serde_json::json!(["Unobtainium"]));
     assert_eq!(rep["gaps"][0]["unlisted"], serde_json::json!(["Birch", "Plywood"]));
     // The warnings carry all of it, in the voice `check` speaks.
     let warnings = rep["warnings"].as_array().expect("warnings").iter().map(|w| w.as_str().expect("str").to_string()).collect::<Vec<_>>();
     assert!(warnings.iter().any(|w| w.contains("Unobtainium") && w.contains("no database material holds")), "{warnings:?}");
-    assert!(warnings.iter().any(|w| w.contains("Plywood") && w.contains("no tool holds cutting data")), "{warnings:?}");
+    assert!(!warnings.iter().any(|w| w.contains("no tool holds cutting data")), "{warnings:?}");
     assert!(warnings.iter().any(|w| w.contains("'Unobtainium' is in its material list")), "{warnings:?}");
     assert!(warnings.iter().any(|w| w.contains("'Birch' is in no material list")), "{warnings:?}");
 
@@ -678,6 +679,17 @@ fn the_coherence_report_over_http() {
 fn removing_a_material_cascades_across_the_folder() {
     let dir = temp_dir("matcascade");
     gapped_folder(&dir);
+    // A row the host counts as MDF though it is not spelled so — " mdf ", trimmed and
+    // lowercased — goes with the delete, as the host's lookup counts it.
+    let mut shop: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(dir.join("shop.json")).expect("read")).expect("json");
+    shop["groups"][0]["tools"][0]["cutting"]
+        .as_array_mut()
+        .expect("cutting")
+        .insert(
+            1,
+            serde_json::json!({"material": " mdf ", "machine": "M", "pass_depth": 1.0, "stepover": 0.4, "rpm": 18000.0, "feed": 2000.0, "plunge_feed": 600.0}),
+        );
+    std::fs::write(dir.join("shop.json"), serde_json::to_string_pretty(&shop).expect("json")).expect("write");
     let port = start(dir.clone());
 
     // Delete MDF under the current version: the reply says what went where.
@@ -688,12 +700,13 @@ fn removing_a_material_cascades_across_the_folder() {
     let (status, _, body) = post(port, "/api/materials/delete", &format!("{json}If-Match: {tag}\r\n"), r#"{"id":"mdf"}"#);
     assert_eq!(status, 200, "{body}");
     let r: serde_json::Value = serde_json::from_str(&body).expect("json");
-    assert_eq!(r["rows"], 1, "{body}");
+    // Two rows went: the one named MDF and the one the host counts as MDF though spelled " mdf ".
+    assert_eq!(r["rows"], 2, "{body}");
     assert_eq!(r["dbs"][0]["name"], "shop.json");
     assert_eq!(r["dbs"][0]["listed"], serde_json::json!(["MDF"]));
     assert_eq!(r["unlinked"], serde_json::json!(["Birch"]), "the lender no longer names one");
 
-    // The tool database: the MDF row and the list entry are gone; the lender's row stays.
+    // The tool database: both MDF rows and the list entry are gone; the lender's row stays.
     let shop: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(dir.join("shop.json")).expect("read")).expect("json");
     assert_eq!(shop["materials"], serde_json::json!(["Unobtainium"]), "MDF left the list; Birch was never on it");
     let rows: Vec<String> = shop["groups"][0]["tools"][0]["cutting"]
@@ -713,6 +726,78 @@ fn removing_a_material_cascades_across_the_folder() {
     // And a stale page cannot delete it afterwards.
     let (status, _, body) = post(port, "/api/materials/delete", &format!("{json}If-Match: {tag}\r\n"), r#"{"id":"mdf"}"#);
     assert_eq!(status, 409, "{body}");
+
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn a_delete_a_broken_database_would_stop_half_way_is_refused_with_nothing_changed() {
+    let dir = temp_dir("matsrv-halfway");
+    gapped_folder(&dir);
+    // A second database with one row of feed 0 — nothing to do with the material, so the
+    // cascade leaves it, and check refuses the database it sits in. The delete must prepare and
+    // check every file before it writes the first, so the file in the way is named and the
+    // folder is untouched.
+    let bad = serde_json::json!({
+        "version": 1,
+        "materials": ["MDF"],
+        "machines": ["M"],
+        "groups": [{
+            "name": "G",
+            "tools": [{
+                "id": "b1", "name": "bad bit",
+                "geometry": {"kind": "end_mill", "diameter": 6.0, "angle_deg": 90.0, "flutes": 2},
+                "cutting": [
+                    {"material": "MDF", "machine": "M", "pass_depth": 1.0, "stepover": 0.4, "rpm": 18000.0, "feed": 2000.0, "plunge_feed": 600.0},
+                    {"material": "", "machine": "M", "pass_depth": 1.0, "stepover": 0.4, "rpm": 18000.0, "feed": 0.0, "plunge_feed": 600.0},
+                ],
+                "numbers": [],
+            }],
+        }],
+    });
+    std::fs::write(dir.join("b.json"), serde_json::to_string_pretty(&bad).expect("json")).expect("write");
+    let port = start(dir.clone());
+
+    let (status, head, _) = raw(port, "GET /api/materials HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n");
+    assert_eq!(status, 200);
+    let tag = head.lines().find_map(|l| l.strip_prefix("ETag: ")).expect("an ETag").to_string();
+    let json = "Host: localhost\r\nContent-Type: application/json\r\n";
+    let (status, _, body) = post(port, "/api/materials/delete", &format!("{json}If-Match: {tag}\r\n"), r#"{"id":"mdf"}"#);
+    // Refused, naming the file in the way — and nothing changed anywhere.
+    assert_eq!(status, 400, "{body}");
+    assert!(body.contains("b.json"), "{body}");
+    let shop: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(dir.join("shop.json")).expect("read")).expect("json");
+    assert_eq!(shop["groups"][0]["tools"][0]["cutting"].as_array().expect("cutting").len(), 4, "shop.json untouched");
+    let mats = std::fs::read_to_string(dir.join("materials.json")).expect("read");
+    assert!(mats.contains("MDF"), "materials.json untouched");
+    let db: serde_json::Value = get_json(port, "/api/materials");
+    assert!(db["materials"].as_array().expect("materials").iter().any(|m| m["id"] == "mdf"), "the material is still there");
+
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn the_report_says_nothing_is_unused_when_the_folder_holds_no_tool_databases() {
+    let dir = temp_dir("matsrv-nodbs");
+    // A folder with materials.json and no tool database beside it — SolidCraft keeps its
+    // materials.json beside the tool-libraries folder, not inside it. Every material would
+    // count as unused with nothing to count against; instead nothing is, and the warnings
+    // carry no "no tool holds cutting data" line either.
+    let mats = serde_json::json!({
+        "version": 1,
+        "materials": [
+            {"id": "mdf", "name": "MDF", "category": "wood"},
+            {"id": "ply", "name": "Plywood", "category": "wood"},
+        ],
+    });
+    std::fs::write(dir.join("materials.json"), serde_json::to_string_pretty(&mats).expect("json")).expect("write");
+    let port = start(dir.clone());
+
+    let rep = get_json(port, "/api/coherence");
+    assert_eq!(rep["dbs"], 0, "{rep}");
+    assert_eq!(rep["unused"], serde_json::json!([]), "{rep}");
+    let warnings = rep["warnings"].as_array().expect("warnings");
+    assert!(!warnings.iter().any(|w| w.as_str().expect("str").contains("no tool holds cutting data")), "{warnings:?}");
 
     let _ = std::fs::remove_dir_all(&dir);
 }

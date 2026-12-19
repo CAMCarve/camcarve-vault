@@ -22,13 +22,24 @@ pub const DEFAULT_GROUP: &str = "Ungrouped";
 
 // ------------------------------------------------------------------ parsing ----
 
+/// A `--cutting` spec as it was typed: the row it gives, and whether the spec gave the laser's
+/// power and passes. An empty field takes Carvepath's default, and on a laser's row the figures
+/// Carvepath gives a new laser's — full power, one pass — but only where the field was really
+/// empty: a power or passes typed as 0 is refused, and the two look alike once both are numbers,
+/// so the typing is kept until the tool's kind says which figures a field takes (the command
+/// line's `laser_figures`, the server's `laser_defaults`).
+pub struct ParsedCutting {
+    pub row: Cutting,
+    pub power_given: bool,
+    pub passes_given: bool,
+}
+
 /// One `--cutting` spec: the seven router fields, and — for a laser's row — its power, passes
-/// and air assist after them. Empty fields take Carvepath's defaults, save a laser's power and
-/// passes, which `new_cutting` gives the figures Carvepath gives a new laser's: full power, one
-/// pass. Whether the row can cut is the tool's kind's question — a laser's speed and power, a
-/// router's feeds, speed, pass depth and stepover — and `add`/`edit` ask it where the kind is
-/// known (`new_cutting`), before anything is written.
-pub fn parse_cutting(spec: &str) -> Result<Cutting, String> {
+/// and air assist after them. Empty fields take Carvepath's defaults. Whether the row can cut is
+/// the tool's kind's question — a laser's speed and power, a router's feeds, speed, pass depth
+/// and stepover — and `add`/`edit` ask it where the kind is known (`new_cutting`), before
+/// anything is written.
+pub fn parse_cutting(spec: &str) -> Result<ParsedCutting, String> {
     let fields: Vec<&str> = spec.split(',').map(|f| f.trim()).collect();
     if fields.len() > 10 {
         return Err(format!(
@@ -52,18 +63,25 @@ pub fn parse_cutting(spec: &str) -> Result<Cutting, String> {
         Some(s) if matches!(s.to_ascii_lowercase().as_str(), "no" | "false" | "0") => Ok(false),
         Some(s) => Err(format!("air assist '{s}' is not yes or no")),
     }?;
-    Ok(Cutting {
-        material: fields.first().copied().unwrap_or("").to_string(),
-        machine: fields.get(1).copied().unwrap_or("").to_string(),
-        pass_depth: num(2, "pass depth", d.pass_depth)?,
-        stepover: num(3, "stepover", d.stepover)?,
-        rpm: num(4, "rpm", d.rpm)?,
-        feed: num(5, "feed", d.feed)?,
-        plunge_feed: num(6, "plunge feed", d.plunge_feed)?,
-        power_pct: num(7, "power", d.power_pct)?,
-        passes,
-        air_assist,
-        extra: Extra::new(),
+    Ok(ParsedCutting {
+        row: Cutting {
+            material: fields.first().copied().unwrap_or("").to_string(),
+            machine: fields.get(1).copied().unwrap_or("").to_string(),
+            pass_depth: num(2, "pass depth", d.pass_depth)?,
+            stepover: num(3, "stepover", d.stepover)?,
+            rpm: num(4, "rpm", d.rpm)?,
+            feed: num(5, "feed", d.feed)?,
+            plunge_feed: num(6, "plunge feed", d.plunge_feed)?,
+            power_pct: num(7, "power", d.power_pct)?,
+            passes,
+            air_assist,
+            extra: Extra::new(),
+        },
+        // Given: the spec holds the field and it is not empty. A field left out or emptied
+        // takes the tool's kind's figures; a field given as 0 is the user's own number, to be
+        // refused rather than changed.
+        power_given: fields.get(7).is_some_and(|s| !s.is_empty()),
+        passes_given: fields.get(8).is_some_and(|s| !s.is_empty()),
     })
 }
 
@@ -216,27 +234,22 @@ fn check_new_numbers(lib: &Library, own_id: Option<&str>, before: &[Number], aft
 }
 
 /// The cutting rows a tool takes from `rows`, judged before anything is written: the ones it
-/// doesn't already carry in `before` are new. A laser's new row gets the figures Carvepath gives
-/// a new laser's where a field was left empty: full power, one pass. Every new row is then judged
-/// by the tool's kind: a laser's speed and power, a router's feeds, speed, pass depth and
-/// stepover — and passes stay within the 1 to 100 Carvepath's tool commands take. A row the tool
-/// already carried is left untouched: a file's own numbers are for its user to change, and a page
-/// that sends a row back as it is never fails on it.
+/// doesn't already carry in `before` are new. Every new row is judged by the tool's kind: a
+/// laser's speed and power, a router's feeds, speed, pass depth and stepover — and a laser's
+/// passes stay within the 1 to 100 Carvepath's tool commands take; a cutter's passes are left as
+/// the file has them, for a cutter that holds more than 100 from its time as a laser is still a
+/// cutter's row to edit. A field left empty took Carvepath's figure at the door (the command
+/// line's `laser_figures`, the server's `laser_defaults`), so a laser row's 0 for power or
+/// passes here was typed: an entered value is never changed without approval, nor saved as a
+/// different one. A row the tool already carried is left untouched: a file's own numbers are for
+/// its user to change, and a page that sends a row back as it is never fails on it.
 fn new_cutting(kind: ToolKind, before: &[Cutting], rows: &[Cutting]) -> Result<Vec<Cutting>, String> {
     let mut out = rows.to_vec();
     for c in out.iter_mut().filter(|c| !before.contains(c)) {
-        if kind == ToolKind::Laser {
-            if c.power_pct == 0.0 {
-                c.power_pct = 100.0;
-            }
-            if c.passes == 0 {
-                c.passes = 1;
-            }
-        }
-        if c.passes > 100 {
+        c.validate(kind).map_err(|e| format!("cutting data for {}, {}: {e}", or_any(&c.material), or_any(&c.machine)))?;
+        if kind == ToolKind::Laser && !(1..=100).contains(&c.passes) {
             return Err(format!("cutting data for {}: passes run from 1 to 100 in Carvepath, not {}", or_any(&c.material), c.passes));
         }
-        c.validate(kind).map_err(|e| format!("cutting data for {}, {}: {e}", or_any(&c.material), or_any(&c.machine)))?;
     }
     Ok(out)
 }

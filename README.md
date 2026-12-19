@@ -110,7 +110,7 @@ Tool options (`add`, `edit`):
 | `--angle` | included angle, degrees |
 | `--tip-diameter` / `--tip-radius` / `--corner-radius` | per-kind geometry, mm |
 | `--flutes` / `--flute-length` | flutes; cutting length, mm |
-| `--cutting` | `material,machine,pass_depth,stepover,rpm,feed,plunge_feed`, repeatable; empty trailing fields take Carvepath's defaults. A laser's row carries three more fields — `power_pct,passes,air_assist` (yes or no), refused on a cutter's row; a laser row needs its speed, and an empty power takes 100% and empty passes 1, as Carvepath gives a new laser's: `--cutting "MDF,My laser,,,,300,,100,2,yes"` |
+| `--cutting` | `material,machine,pass_depth,stepover,rpm,feed,plunge_feed`, repeatable; empty trailing fields take Carvepath's defaults. A laser's row carries three more fields — `power_pct,passes,air_assist` (yes or no), refused on a cutter's row; a laser row needs its speed, an empty power takes 100% and empty passes 1 as Carvepath gives a new laser's, and a power or passes typed as 0 is refused: `--cutting "MDF,My laser,,,,300,,100,2,yes"` |
 | `--number` | `machine,number`, repeatable; numbers run 1–40, the range Carvepath's panels show, one tool per number on a machine |
 
 Material options (`material add`, `material edit`):

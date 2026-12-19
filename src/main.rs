@@ -84,7 +84,8 @@ options for add and edit:
                          carries three more fields — its power, passes and air
                          assist (yes or no), refused on a cutter's row; a laser
                          needs its speed, and an empty power takes 100% and empty
-                         passes 1, as Carvepath gives a new laser's:
+                         passes 1, as Carvepath gives a new laser's — a power or
+                         passes typed as 0 is refused:
                          --cutting \"MDF,My laser,,,,300,,100,2,yes\"
   --number SPEC          tool number, repeatable: machine,number (1..=40)
 
@@ -297,7 +298,7 @@ fn opt_f64(cli: &Cli, name: &str) -> Result<Option<f64>, String> {
     }
 }
 
-fn tool_spec(cli: &Cli) -> Result<ToolSpec, String> {
+fn tool_spec(cli: &Cli, before_kind: Option<ToolKind>) -> Result<ToolSpec, String> {
     let units = if cli.has("units") { Some(Units::parse(cli.get_required("units", "a unit is needed")?)?) } else { None };
     let kind = if cli.has("kind") { Some(ToolKind::parse(cli.get_required("kind", "a tool kind is needed")?)?) } else { None };
     let flutes = match cli.get("flutes") {
@@ -305,6 +306,10 @@ fn tool_spec(cli: &Cli) -> Result<ToolSpec, String> {
         Some(f) => Some(f.trim().parse::<u32>().map_err(|_| format!("--flutes '{f}' is not a whole number"))?),
     };
     let cutting = cli.all("cutting").into_iter().map(ops::parse_cutting).collect::<Result<Vec<_>, _>>()?;
+    // A laser's fields left empty take the figures Carvepath gives a new laser's — full power,
+    // one pass — here, where --kind (or the tool's kind before an edit) says the tool is a
+    // laser's. A field given as 0 keeps its 0, for the row's own check to refuse.
+    let cutting = laser_figures(kind.or(before_kind).unwrap_or(ToolKind::EndMill), cutting)?;
     let numbers = cli.all("number").into_iter().map(ops::parse_number).collect::<Result<Vec<_>, _>>()?;
     Ok(ToolSpec {
         name: cli.get("name").map(|n| n.to_string()),
@@ -532,6 +537,30 @@ fn cmd_show(cli: &Cli) -> Result<ExitCode, String> {
     Ok(ExitCode::SUCCESS)
 }
 
+/// The laser's figures where a `--cutting` field was left empty or absent: full power, one
+/// pass — the figures Carvepath gives a new laser's, and the same reason the server's
+/// `laser_defaults` gives them over HTTP. Only an empty field takes them: a power or passes
+/// typed as 0 is left for the row's own check to refuse, for an entered value is never changed
+/// without approval — and 0 and empty look alike once both are numbers, which is why
+/// `parse_cutting` keeps the typing this far. A cutter's rows are not touched: its laser fields
+/// must be zero for `reject_laser_fields` to let the spec through.
+fn laser_figures(kind: ToolKind, rows: Vec<ops::ParsedCutting>) -> Result<Vec<Cutting>, String> {
+    rows.into_iter()
+        .map(|p| {
+            let mut c = p.row;
+            if kind == ToolKind::Laser {
+                if !p.power_given {
+                    c.power_pct = 100.0;
+                }
+                if !p.passes_given {
+                    c.passes = 1;
+                }
+            }
+            Ok(c)
+        })
+        .collect()
+}
+
 /// Power, passes and air assist are a laser's cutting fields. The command line refuses them on
 /// a cutter's row — a number the tool can never use is better refused than saved in silence.
 /// The page keeps them when a laser becomes a cutter, since switching back restores them, and
@@ -555,7 +584,7 @@ fn reject_laser_fields(kind: ToolKind, cutting: &[Cutting]) -> Result<(), String
 fn cmd_add(cli: &Cli) -> Result<ExitCode, String> {
     let path = cli.file();
     let mut lib = load(&path)?;
-    let s = tool_spec(cli)?;
+    let s = tool_spec(cli, None)?;
     reject_laser_fields(s.kind.unwrap_or(ToolKind::EndMill), &s.cutting)?;
     let id = ops::add(&mut lib, &s)?;
     save(&path, &lib)?;
@@ -567,11 +596,13 @@ fn cmd_edit(cli: &Cli) -> Result<ExitCode, String> {
     let (path, key) = cli.file_and_key()?;
     let mut lib = load(&path)?;
     let id = resolve_id(&lib, cli, key)?;
-    let s = tool_spec(cli)?;
+    // The tool's kind before this edit — so a laser's fields left empty take Carvepath's
+    // figures in the spec even when --kind is not given.
+    let before_kind = lib.find(&id, "").map(|t| t.geometry.kind).unwrap_or(ToolKind::EndMill);
+    let s = tool_spec(cli, Some(before_kind))?;
     // The tool's kind after this edit: --kind when given, else the kind it has. A laser's
     // fields are refused on a cutter's row, and switching a laser to a cutter leaves its
     // rows' router numbers at the figures a laser's row carries by default — worth a word.
-    let before_kind = lib.find(&id, "").map(|t| t.geometry.kind).unwrap_or(ToolKind::EndMill);
     let kind = s.kind.unwrap_or(before_kind);
     reject_laser_fields(kind, &s.cutting)?;
     ops::edit(&mut lib, &id, "", &s)?;

@@ -586,6 +586,101 @@ fn a_lasers_cutting_data_can_be_added_and_edited_over_http() {
 
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+#[test]
+fn a_lasers_power_and_passes_given_as_zero_are_refused_over_http() {
+    let dir = temp_dir("laser-http-zero");
+    let port = start(dir.clone());
+    let (status, body) = req(port, "POST", "/api/new", Some(r#"{"name":"shop.json"}"#));
+    assert_eq!(status, 200, "{body}");
+
+    // A power the body gives as 0 is the user's own number: refused, not saved as the full
+    // power a field left out takes. The page always sends numbers, so a 0 from it is typed,
+    // and an entered value is never changed without approval.
+    let zero_power = serde_json::json!({
+        "name": "zero power", "kind": "laser", "diameter": 0.1, "flutes": 0,
+        "cutting": [{ "material": "MDF", "machine": "M", "feed": 300.0, "power_pct": 0.0, "passes": 2 }],
+    });
+    let (status, body) = req(port, "POST", "/api/db/shop/add", Some(&zero_power.to_string()));
+    assert_eq!(status, 400, "{body}");
+    assert!(body.contains("power above 0"), "{body}");
+
+    // Passes given as 0 likewise — the tool commands take 1 to 100.
+    let zero_passes = serde_json::json!({
+        "name": "zero passes", "kind": "laser", "diameter": 0.1, "flutes": 0,
+        "cutting": [{ "material": "MDF", "machine": "M", "feed": 300.0, "power_pct": 80.0, "passes": 0 }],
+    });
+    let (status, body) = req(port, "POST", "/api/db/shop/add", Some(&zero_passes.to_string()));
+    assert_eq!(status, 400, "{body}");
+    assert!(body.contains("passes run from 1 to 100"), "{body}");
+
+    // Neither refusal added anything.
+    let lib = get_json(port, "/api/db/shop");
+    assert!(find_tool(&lib, "zero-power").is_null(), "{lib}");
+    assert!(find_tool(&lib, "zero-passes").is_null(), "{lib}");
+
+    // Over an edit too — and the kind is the tool's when the spec does not give one: the row
+    // saved back with a power the user typed as 0 is refused, and the file keeps its figures.
+    let add = serde_json::json!({
+        "name": "kept", "kind": "laser", "diameter": 0.1, "flutes": 0,
+        "cutting": [{ "material": "MDF", "machine": "M", "feed": 300.0, "power_pct": 80.0, "passes": 3 }],
+    });
+    let (status, body) = req(port, "POST", "/api/db/shop/add", Some(&add.to_string()));
+    assert_eq!(status, 200, "{body}");
+    let zeroed = serde_json::json!({
+        "id": "kept",
+        "spec": { "cutting": [{ "material": "MDF", "machine": "M", "feed": 300.0, "power_pct": 0.0, "passes": 3 }], "replace_cutting": true },
+    });
+    let (status, body) = req(port, "PUT", "/api/db/shop/tool", Some(&zeroed.to_string()));
+    assert_eq!(status, 400, "{body}");
+    assert!(body.contains("power above 0"), "{body}");
+    let lib = get_json(port, "/api/db/shop");
+    let t = find_tool(&lib, "kept");
+    assert_eq!(t["cutting"][0]["power_pct"], 80.0, "the refused edit changed nothing");
+    assert_eq!(t["cutting"][0]["passes"], 3);
+
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn a_cutter_keeps_the_passes_it_holds_from_its_laser_days_and_can_be_edited() {
+    let dir = temp_dir("laser-cutter-passes");
+    // A cutter whose rows hold more than 100 passes from its time as a laser — the page keeps
+    // a laser's fields when a laser becomes a cutter, and its save does not go through the
+    // command line's refusal of laser fields on a cutter.
+    let shop = serde_json::json!({
+        "version": 1, "materials": [], "machines": ["M"],
+        "groups": [{
+            "name": "G",
+            "tools": [{
+                "id": "old-laser", "name": "old laser",
+                "geometry": {"kind": "end_mill", "diameter": 6.0, "angle_deg": 90.0, "flutes": 2},
+                "cutting": [
+                    {"material": "MDF", "machine": "M", "pass_depth": 1.5, "stepover": 0.4, "rpm": 18000.0, "feed": 1000.0, "plunge_feed": 300.0, "passes": 150},
+                ],
+                "numbers": [],
+            }],
+        }],
+    });
+    std::fs::write(dir.join("shop.json"), serde_json::to_string_pretty(&shop).expect("json")).expect("write");
+    let port = start(dir.clone());
+
+    // Changing the feed: the row is new, and a cutter's passes are not judged — the range is
+    // the laser's. Before, the edit was refused for passes the page does not show for a cutter.
+    let edited = serde_json::json!({
+        "id": "old-laser",
+        "spec": { "cutting": [{ "material": "MDF", "machine": "M", "pass_depth": 1.5, "stepover": 0.4,
+                                "rpm": 18000.0, "feed": 1200.0, "plunge_feed": 300.0, "passes": 150 }], "replace_cutting": true },
+    });
+    let (status, body) = req(port, "PUT", "/api/db/shop/tool", Some(&edited.to_string()));
+    assert_eq!(status, 200, "{body}");
+    let lib = get_json(port, "/api/db/shop");
+    let t = find_tool(&lib, "old-laser");
+    assert_eq!(t["cutting"][0]["feed"], 1200.0);
+    assert_eq!(t["cutting"][0]["passes"], 150, "the passes ride through, unjudged");
+
+    let _ = std::fs::remove_dir_all(&dir);
+}
 // ------------------------------------------------------- materials, Dec 2026 ----
 
 #[test]

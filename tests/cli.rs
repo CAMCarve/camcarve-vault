@@ -410,6 +410,51 @@ fn laser_fields_are_refused_on_a_cutter_and_the_switch_is_announced() {
     assert!(out.contains("pass/mm"), "the table is the cutter's now:\n{out}");
 }
 
+#[test]
+fn a_lasers_power_and_passes_typed_as_zero_are_refused_not_given_the_figures() {
+    let t = Temp::new("laser-zero");
+    t.run(&["init", "shop.json"]);
+
+    // The review's case: a power typed as 0 is the user's own number, and is refused — it is
+    // not saved as the full power a field left empty takes. An entered value is never changed
+    // without approval.
+    let (ok, _, err) = t.run(&["add", "shop.json", "--name", "zero power", "--kind", "laser", "--diameter", "0.1", "--cutting", "MDF,,,,,300,,0,2"]);
+    assert!(!ok);
+    assert!(err.contains("power above 0"), "{err}");
+
+    // Passes typed as 0 likewise — the tool commands take 1 to 100.
+    let (ok, _, err) =
+        t.run(&["add", "shop.json", "--name", "zero passes", "--kind", "laser", "--diameter", "0.1", "--cutting", "MDF,,,,,300,,80,0"]);
+    assert!(!ok);
+    assert!(err.contains("passes run from 1 to 100"), "{err}");
+
+    // Neither refusal added anything.
+    let db: serde_json::Value = serde_json::from_str(&t.read("shop.json")).expect("json");
+    let names: Vec<&str> = db["groups"]
+        .as_array()
+        .expect("groups")
+        .iter()
+        .flat_map(|g| g["tools"].as_array().expect("tools").iter())
+        .map(|t| t["name"].as_str().expect("name"))
+        .collect();
+    assert!(!names.contains(&"zero power") && !names.contains(&"zero passes"), "{names:?}");
+
+    // The figures typed are kept as typed…
+    let (ok, _, err) = t.run(&["add", "shop.json", "--name", "typed", "--kind", "laser", "--diameter", "0.1", "--cutting", "MDF,,,,,300,,80,5"]);
+    assert!(ok, "{err}");
+    let (ok, out, _) = t.run(&["show", "shop.json", "typed"]);
+    assert!(ok);
+    assert!(out.contains("\"power_pct\": 80") && out.contains("\"passes\": 5"), "{out}");
+
+    // …and an edit without --kind still gives the fields left empty the figures Carvepath
+    // gives — the tool's kind before the edit says the tool is a laser's.
+    let (ok, _, err) = t.run(&["edit", "shop.json", "typed", "--cutting", "Birch,,,,,250,,,"]);
+    assert!(ok, "{err}");
+    let (ok, out, _) = t.run(&["show", "shop.json", "typed"]);
+    assert!(ok);
+    assert!(out.contains("\"power_pct\": 100") && out.contains("\"passes\": 1"), "{out}");
+}
+
 // ------------------------------------------------------------- materials ----
 
 #[test]

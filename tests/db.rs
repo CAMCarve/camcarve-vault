@@ -157,20 +157,30 @@ fn fresh_id_avoids_collisions() {
 #[test]
 fn cutting_specs_take_defaults_for_empty_fields() {
     let full = ops::parse_cutting("MDF,Shop,1.2,0.4,18000,2400,700").expect("full");
-    assert_eq!(full.material, "MDF");
-    assert_eq!(full.plunge_feed, 700.0);
+    assert_eq!(full.row.material, "MDF");
+    assert_eq!(full.row.plunge_feed, 700.0);
+    // A spec without the laser's fields does not give them: the tool's kind takes it from
+    // there — full power, one pass on a laser's row.
+    assert!(!full.power_given && !full.passes_given);
     let partial = ops::parse_cutting("MDF").expect("material only");
-    assert_eq!(partial, Cutting { material: "MDF".into(), ..Cutting::default() });
+    assert_eq!(partial.row, Cutting { material: "MDF".into(), ..Cutting::default() });
     let machine_only = ops::parse_cutting(",Shop").expect("machine only");
-    assert_eq!(machine_only.machine, "Shop");
+    assert_eq!(machine_only.row.machine, "Shop");
     assert!(ops::parse_cutting("MDF,Shop,abc").is_err());
     assert!(ops::parse_cutting("a,b,c,d,e,f,g,h,i,j,k").is_err());
-    // A laser's row carries its power, passes and air assist after the router fields.
+    // A laser's row carries its power, passes and air assist after the router fields — and the
+    // spec gives the power and passes it holds, 0 and all: a given 0 is the user's own number,
+    // for the kind's check to refuse, not a figure to change silently.
     let laser = ops::parse_cutting("MDF,Shop,,,,300,,100,2,yes").expect("laser row");
-    assert_eq!(laser.feed, 300.0);
-    assert_eq!(laser.power_pct, 100.0);
-    assert_eq!(laser.passes, 2);
-    assert!(laser.air_assist);
+    assert_eq!(laser.row.feed, 300.0);
+    assert_eq!(laser.row.power_pct, 100.0);
+    assert_eq!(laser.row.passes, 2);
+    assert!(laser.row.air_assist);
+    assert!(laser.power_given && laser.passes_given);
+    let zeroed = ops::parse_cutting("MDF,Shop,,,,300,,0,0").expect("given as 0");
+    assert!(zeroed.power_given && zeroed.passes_given, "a 0 given is given");
+    let empty = ops::parse_cutting("MDF,Shop,,,,300,,,").expect("fields left empty");
+    assert!(!empty.power_given && !empty.passes_given, "a field left empty is not given");
     assert!(ops::parse_cutting("MDF,Shop,,,,300,,100,2,soon").is_err());
     assert!(ops::parse_cutting("MDF,Shop,,,,300,,100,x,yes").is_err());
 }
@@ -193,38 +203,31 @@ fn a_laser_row_is_judged_as_the_engine_judges_it() {
 }
 
 #[test]
-fn a_new_laser_row_takes_the_figures_carvepath_gives_and_passes_stay_in_range() {
-    // Carvepath gives a new laser's row full power in one pass where the fields were left
-    // empty, and its tool commands take 1 to 100 passes: a row newly given more is refused,
-    // a row the file already carries stays as it is and earns a warning instead.
+fn a_typed_zero_on_a_new_laser_row_is_refused_not_changed() {
+    // An entered value is never changed without approval: a new laser row whose power is 0 is
+    // refused — the engine's laser branch needs a power above 0 — and passes of 0 likewise, for
+    // the tool commands take 1 to 100. The figures for fields left empty are given at the door,
+    // where the typing says so (the CLI's `laser_figures`, the server's `laser_defaults`), not
+    // here: what reaches `add` as a 0 was typed.
     let mut lib = starter();
-    let id = ops::add(
-        &mut lib,
-        &ToolSpec {
-            name: Some("diode".into()),
-            kind: Some(ToolKind::Laser),
-            diameter: Some(0.1),
-            cutting: vec![ops::parse_cutting("MDF,My laser,,,,300").expect("row")],
-            ..Default::default()
-        },
-    )
-    .expect("add");
-    let t = lib.find(&id, "").expect("tool");
-    assert_eq!(t.cutting[0].power_pct, 100.0, "an empty power takes the host's 100%");
-    assert_eq!(t.cutting[0].passes, 1, "and empty passes the host's 1");
-
-    let err = ops::add(
-        &mut lib,
-        &ToolSpec {
-            name: Some("spin".into()),
-            kind: Some(ToolKind::Laser),
-            diameter: Some(0.1),
-            cutting: vec![ops::parse_cutting("MDF,,,,,300,,100,4000000000").expect("row")],
-            ..Default::default()
-        },
-    )
-    .expect_err("passes beyond 100 are refused");
+    let spec = |cutting: &str| ToolSpec {
+        name: Some("diode".into()),
+        kind: Some(ToolKind::Laser),
+        diameter: Some(0.1),
+        cutting: vec![ops::parse_cutting(cutting).expect("row").row],
+        ..Default::default()
+    };
+    let err = ops::add(&mut lib, &spec("MDF,,,,,300,,0,2")).expect_err("a typed 0 power is refused");
+    assert!(err.contains("power above 0"), "{err}");
+    let err = ops::add(&mut lib, &spec("MDF,,,,,300,,80,0")).expect_err("a typed 0 passes is refused");
     assert!(err.contains("passes run from 1 to 100"), "{err}");
+    let err = ops::add(&mut lib, &spec("MDF,,,,,300,,100,4000000000")).expect_err("passes beyond 100 are refused");
+    assert!(err.contains("passes run from 1 to 100"), "{err}");
+    // The figures typed are kept as typed.
+    let id = ops::add(&mut lib, &spec("MDF,,,,,300,,80,5")).expect("add");
+    let t = lib.find(&id, "").expect("tool");
+    assert_eq!(t.cutting[0].power_pct, 80.0);
+    assert_eq!(t.cutting[0].passes, 5);
 
     // A row the file already carries with passes above the range is left untouched by an
     // unrelated edit, and `warnings` reports it for the user to put right.
@@ -232,6 +235,66 @@ fn a_new_laser_row_takes_the_figures_carvepath_gives_and_passes_stay_in_range() 
     ops::edit(&mut lib, &id, "", &ToolSpec { notes: Some("n".into()), ..Default::default() }).expect("a notes-only edit");
     assert_eq!(lib.find(&id, "").expect("tool").cutting[0].passes, 5000, "the old row stays");
     assert!(lib.warnings().iter().any(|w| w.contains("passes run from 1 to 100")), "{:?}", lib.warnings());
+}
+
+#[test]
+fn a_cutter_is_not_judged_for_the_passes_it_holds_from_its_laser_days() {
+    // A cutter that holds more than 100 passes from its time as a laser — the page keeps a
+    // laser's fields when a laser becomes a cutter — can still have its cutting data edited:
+    // changing the feed is not refused for passes the page does not show for a cutter.
+    let mut lib = starter();
+    let row = Cutting { material: "MDF".into(), machine: "My router".into(), feed: 1000.0, passes: 150, ..Cutting::default() };
+    let id = ops::add(
+        &mut lib,
+        &ToolSpec {
+            name: Some("old laser".into()),
+            kind: Some(ToolKind::EndMill),
+            diameter: Some(6.0),
+            cutting: vec![row.clone()],
+            ..Default::default()
+        },
+    )
+    .expect("a cutter's row with the passes it holds");
+    let edited = Cutting { feed: 1200.0, ..row };
+    ops::edit(&mut lib, &id, "", &ToolSpec { cutting: vec![edited], replace_cutting: true, ..Default::default() }).expect("the feed edit");
+    let t = lib.find(&id, "").expect("tool");
+    assert_eq!(t.cutting[0].feed, 1200.0);
+    assert_eq!(t.cutting[0].passes, 150, "the passes ride through, unjudged");
+}
+
+#[test]
+fn an_end_mills_rows_on_a_laser_are_refused_and_never_get_the_hosts_power() {
+    // The page switches an end mill with cutting data to a laser: its rows have power 0. Saved
+    // as they are, they are refused — the engine's laser branch needs a power above 0 — which
+    // is right; and a row whose speed was also edited counts as new, and is refused too, rather
+    // than getting the full power a field left empty takes.
+    let rows = || vec![Cutting { material: "MDF".into(), machine: "M".into(), feed: 1000.0, ..Cutting::default() }];
+    let mut lib = starter();
+    let id = ops::add(
+        &mut lib,
+        &ToolSpec { name: Some("hybrid".into()), kind: Some(ToolKind::EndMill), diameter: Some(6.0), cutting: rows(), ..Default::default() },
+    )
+    .expect("an end mill's row");
+
+    // Saved as they are: the rows ride through the judgement untouched, and the file's own
+    // check refuses them — a laser's row needs a power above 0.
+    let err = ops::edit(&mut lib, &id, "", &ToolSpec { kind: Some(ToolKind::Laser), cutting: rows(), replace_cutting: true, ..Default::default() })
+        .expect_err("saved as they are, they are refused");
+    assert!(err.contains("power above 0"), "{err}");
+
+    // A row whose speed was also edited counts as new — and is refused for its power, not given
+    // the host's 100%, and the file keeps its rows.
+    let mut lib = starter();
+    let id = ops::add(
+        &mut lib,
+        &ToolSpec { name: Some("hybrid".into()), kind: Some(ToolKind::EndMill), diameter: Some(6.0), cutting: rows(), ..Default::default() },
+    )
+    .expect("an end mill's row");
+    let edited = vec![Cutting { material: "MDF".into(), machine: "M".into(), feed: 1200.0, ..Cutting::default() }];
+    let err = ops::edit(&mut lib, &id, "", &ToolSpec { kind: Some(ToolKind::Laser), cutting: edited, replace_cutting: true, ..Default::default() })
+        .expect_err("the edited row is new, and still refused for its power");
+    assert!(err.contains("power above 0"), "{err}");
+    assert_eq!(lib.find(&id, "").expect("tool").cutting[0].power_pct, 0.0, "nothing was changed to 100");
 }
 
 #[test]
@@ -301,7 +364,7 @@ fn add_edit_delete_copy_work_on_a_live_library() {
         name: Some("6 mm upcut".into()),
         diameter: Some(6.0),
         flutes: Some(2),
-        cutting: vec![ops::parse_cutting("MDF,Shop,1.2,0.4,18000,2400,700").expect("cutting")],
+        cutting: vec![ops::parse_cutting("MDF,Shop,1.2,0.4,18000,2400,700").expect("cutting").row],
         ..Default::default()
     };
     let id = ops::add(&mut lib, &s).expect("add");
@@ -523,8 +586,8 @@ fn impossible_geometry_and_cutting_are_refused() {
     // The CLI's spec is checked where the tool's kind is known: a router row with a bad
     // stepover is refused by add, and a laser row is judged by the laser branch instead.
     assert!(ops::parse_cutting("MDF,R,1,-2").is_ok());
-    assert!(ops::add(&mut lib, &ToolSpec { cutting: vec![ops::parse_cutting("MDF,R,1,-2").expect("parses")], ..spec("k") }).is_err());
-    let laser_row = ops::parse_cutting("MDF,R,,,,300,,100,2,yes").expect("laser row");
+    assert!(ops::add(&mut lib, &ToolSpec { cutting: vec![ops::parse_cutting("MDF,R,1,-2").expect("parses").row], ..spec("k") }).is_err());
+    let laser_row = ops::parse_cutting("MDF,R,,,,300,,100,2,yes").expect("laser row").row;
     ops::add(&mut lib, &ToolSpec { kind: Some(ToolKind::Laser), diameter: Some(0.1), cutting: vec![laser_row], ..spec("l") }).expect("laser row");
 }
 

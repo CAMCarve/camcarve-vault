@@ -55,7 +55,7 @@ use std::time::Duration;
 use serde::Deserialize;
 
 use crate::coherence;
-use crate::db::Library;
+use crate::db::{Library, ToolKind};
 use crate::materials::{Materials, MATERIALS_FILE};
 use crate::ops::{self, ToolSpec};
 use crate::store;
@@ -308,6 +308,26 @@ fn body<'a, T: Deserialize<'a>>(req: &'a Request) -> Result<T, ApiError> {
     serde_json::from_str(&req.body).map_err(|e| ApiError("400 Bad Request", format!("bad request: {e}")))
 }
 
+fn from_value<T: serde::de::DeserializeOwned>(v: serde_json::Value) -> Result<T, String> {
+    serde_json::from_value(v).map_err(|e| format!("bad request: {e}"))
+}
+
+/// A laser's figures where the body left the field out: full power, one pass — the figures
+/// Carvepath gives a new laser's, and the same reason the command line's `laser_figures` gives
+/// them. A field the body gives as 0 stays 0 for the row's own check to refuse: the page always
+/// sends numbers, so a 0 from it is the user's own, and an entered value is never changed
+/// without approval. A cutter's rows are not touched — `new_cutting` judges a cutter's passes by
+/// nothing, and the page keeps a laser's fields when a laser becomes a cutter.
+fn laser_defaults(spec: &mut serde_json::Value) {
+    let Some(rows) = spec.get_mut("cutting").and_then(|c| c.as_array_mut()) else { return };
+    for row in rows {
+        if let Some(obj) = row.as_object_mut() {
+            obj.entry("power_pct").or_insert(serde_json::json!(100.0));
+            obj.entry("passes").or_insert(serde_json::json!(1));
+        }
+    }
+}
+
 fn route(dir: &Path, req: &Request, segs: &[&str]) -> ApiResult {
     let ok = || serde_json::json!({ "ok": true });
     let if_match = req.header("if-match").map(|v| v.trim().trim_matches('"').to_string());
@@ -334,11 +354,31 @@ fn route(dir: &Path, req: &Request, segs: &[&str]) -> ApiResult {
             }
         }
         ("PUT", ["api", "db", name, "tool"]) => {
-            let b: EditBody = body(req)?;
-            with_lib(dir, name, if_match, |lib| ops::edit(lib, &b.id, "", &b.spec).map(|_| ok()))
+            let mut b: EditBody = body(req)?;
+            with_lib(dir, name, if_match, |lib| {
+                // The kind after this edit: the spec's when it gives one, else the tool's.
+                let kind = b
+                    .spec
+                    .get("kind")
+                    .and_then(|k| serde_json::from_value::<ToolKind>(k.clone()).ok())
+                    .or_else(|| lib.find(&b.id, "").map(|t| t.geometry.kind))
+                    .unwrap_or(ToolKind::EndMill);
+                if kind == ToolKind::Laser {
+                    laser_defaults(&mut b.spec);
+                }
+                let spec: ToolSpec = from_value(std::mem::take(&mut b.spec))?;
+                ops::edit(lib, &b.id, "", &spec).map(|_| ok())
+            })
         }
         ("POST", ["api", "db", name, "add"]) => {
-            let spec: ToolSpec = body(req)?;
+            let mut v: serde_json::Value = body(req)?;
+            // A laser's fields the body left out take Carvepath's figures; an add with no kind
+            // is a cutter's, as in ops::add.
+            let kind = v.get("kind").and_then(|k| serde_json::from_value::<ToolKind>(k.clone()).ok()).unwrap_or(ToolKind::EndMill);
+            if kind == ToolKind::Laser {
+                laser_defaults(&mut v);
+            }
+            let spec: ToolSpec = from_value(v)?;
             with_lib(dir, name, if_match, |lib| ops::add(lib, &spec).map(|id| serde_json::json!({ "id": id })))
         }
         ("POST", ["api", "db", name, "delete"]) => {
@@ -455,7 +495,9 @@ struct ImportBody {
 #[derive(Deserialize)]
 struct EditBody {
     id: String,
-    spec: ToolSpec,
+    /// The spec as its JSON arrived: the laser defaults are filled where a field is missing,
+    /// which the deserialized `ToolSpec` can no longer tell from a field given as 0.
+    spec: serde_json::Value,
 }
 
 #[derive(Deserialize)]

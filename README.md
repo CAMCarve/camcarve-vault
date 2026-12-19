@@ -111,7 +111,7 @@ Tool options (`add`, `edit`):
 | `--tip-diameter` / `--tip-radius` / `--corner-radius` | per-kind geometry, mm |
 | `--flutes` / `--flute-length` | flutes; cutting length, mm |
 | `--cutting` | `material,machine,pass_depth,stepover,rpm,feed,plunge_feed`, repeatable; empty trailing fields take Carvepath's defaults. A laser's row carries three more fields — `power_pct,passes,air_assist` (yes or no), refused on a cutter's row; a laser row needs its speed, an empty power takes 100% and empty passes 1 as Carvepath gives a new laser's, and a power or passes typed as 0 is refused: `--cutting "MDF,My laser,,,,300,,100,2,yes"` |
-| `--number` | `machine,number`, repeatable; numbers run 1–40, the range Carvepath's panels show, one tool per number on a machine |
+| `--number` | `machine,number`, repeatable; numbers run 1–9999, the range the host's engine takes, one tool per number on a machine |
 
 Material options (`material add`, `material edit`):
 
@@ -207,7 +207,8 @@ the wasm build imports too.
   - stepover above 0 and at most 1 (a fraction of the diameter; for a tapered ball nose, of its
     ball tip's diameter, as Carvepath 0.2.5 and later read it);
   - one tool per name (a copy is "NAME copy", an import "NAME (imported)"), and one tool per
-    number on each machine (a copy takes the next free number; an import leaves taken ones off).
+    number on each machine — numbers run 1 to 9999, the range the host's engine takes (a copy
+    takes the next free number; an import leaves taken ones off).
 
   Problems already in a file are left alone until you change that part of the tool, so a file
   Carvepath wrote never becomes uneditable here; `tooldb check` lists them as warnings.

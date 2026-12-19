@@ -5,6 +5,11 @@ release workflow refuses a tag `vX.Y.Z` without a `## X.Y.Z` section.
 
 ## Unreleased
 
+- Tool numbers run 1 to 9999, the range the host's engine takes: the old 1–40 cap was Carvepath's
+  panel range, stricter than the host's — the engine's own laser tool carries T90. `add`, `edit`
+  and the page's number editor take the host's whole range and refuse what falls outside it (0 and
+  anything above 9999), and the next-free-number search covers it too: a copy in a library whose
+  numbers run to 40 takes 41.
 - Materials management: a folder may hold `materials.json` beside its tool databases — the material
   database SolidCraft's routing keeps per user, with categories, other names, sheet thicknesses,
   notes, hazard warnings, the laser answer, and what each material cuts like. The CLI manages it

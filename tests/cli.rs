@@ -740,3 +740,85 @@ fn names_are_counted_the_way_the_host_counts_them() {
     assert!(ok, "{err}");
     assert!(out.contains("shop.json (1)"), "{out}");
 }
+
+#[test]
+fn tool_numbers_run_to_the_hosts_range() {
+    let t = Temp::new("numbers");
+    t.run(&["init", "shop.json"]);
+
+    // The host's engine takes numbers 1 to 9999, so a number above the old 40 cap is one the
+    // tool may take — past the old cap's edge and at the range's top alike.
+    let (ok, _, err) = t.run(&["add", "shop.json", "--name", "big t", "--diameter", "6", "--number", "My router,90"]);
+    assert!(ok, "{err}");
+    let (ok, out, _) = t.run(&["show", "shop.json", "big t"]);
+    assert!(ok && out.contains("My router: 90"), "{out}");
+    let (ok, _, err) = t.run(&["add", "shop.json", "--name", "top", "--diameter", "6", "--number", "My router,9999"]);
+    assert!(ok, "{err}");
+
+    // edit takes a new number inside the range, replacing the machine's row.
+    let (ok, _, err) = t.run(&["edit", "shop.json", "big t", "--number", "My router,1234"]);
+    assert!(ok, "{err}");
+    let (ok, out, _) = t.run(&["show", "shop.json", "big t"]);
+    assert!(ok && out.contains("My router: 1234"), "{out}");
+
+    // Outside the range — 0 and anything above 9999 — is refused in the range's own words, and
+    // the database is unchanged.
+    let (ok, _, err) = t.run(&["add", "shop.json", "--name", "zero", "--diameter", "6", "--number", "My router,0"]);
+    assert!(!ok);
+    assert!(err.contains("1 to 9999"), "{err}");
+    let (ok, _, err) = t.run(&["add", "shop.json", "--name", "over", "--diameter", "6", "--number", "My router,10000"]);
+    assert!(!ok);
+    assert!(err.contains("1 to 9999"), "{err}");
+    let (ok, out, _) = t.run(&["check", "shop.json"]);
+    assert!(ok && out.contains("14 tools"), "{out}");
+}
+
+#[test]
+fn a_copy_takes_the_next_free_number_past_the_old_cap() {
+    let t = Temp::new("copy-41");
+    t.run(&["init", "shop.json"]);
+
+    // Fill the machine's numbers to the old cap: 28 more tools at 13..=40, cloned from the
+    // starter's first tool with their own ids and names.
+    let mut doc: serde_json::Value = serde_json::from_str(&t.read("shop.json")).expect("json");
+    let tools = doc["groups"][0]["tools"].as_array_mut().expect("tools");
+    let proto = tools[0].clone();
+    for (i, n) in (13..=40).enumerate() {
+        let mut c = proto.clone();
+        c["id"] = serde_json::json!(format!("fill-{}", i + 1));
+        c["name"] = serde_json::json!(format!("Fill bit {}", i + 1));
+        c["numbers"] = serde_json::json!([{ "machine": "My router", "number": n }]);
+        tools.push(c);
+    }
+    std::fs::write(t.0.join("shop.json"), serde_json::to_string(&doc).expect("json")).expect("write");
+
+    // Every number from 1 to 40 is taken; the copy's next free number is 41, where the old
+    // cap's search would have found none.
+    let (ok, _, err) = t.run(&["copy", "shop.json", "T3"]);
+    assert!(ok, "{err}");
+    let (ok, out, _) = t.run(&["show", "shop.json", "6 mm end mill copy"]);
+    assert!(ok && out.contains("My router: 41"), "{out}");
+}
+
+#[test]
+fn an_import_keeps_a_number_above_the_old_cap() {
+    let t = Temp::new("import-90");
+    t.run(&["init", "shop.json"]);
+
+    // The engine's own laser file, at its T90: an import keeps a number the library does not
+    // already use, whatever its size — the cap never touched imports, and the next-free search
+    // behind copy and auto-numbering now reaches past 40 too.
+    std::fs::write(t.0.join("other.json"), include_str!("data/carvepath-laser.json")).expect("seed");
+    let (ok, _, err) = t.run(&["import", "shop.json", "other.json"]);
+    assert!(ok, "{err}");
+
+    let doc: serde_json::Value = serde_json::from_str(&t.read("shop.json")).expect("json");
+    let laser = doc["groups"]
+        .as_array()
+        .expect("groups")
+        .iter()
+        .flat_map(|g| g["tools"].as_array().expect("tools"))
+        .find(|t| t["id"] == "xtool-d1-pro-10-w-laser")
+        .expect("the imported laser");
+    assert_eq!(laser["numbers"], serde_json::json!([{ "machine": "My router", "number": 90 }]));
+}

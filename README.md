@@ -56,8 +56,9 @@ In the browser:
 - ⚙ Setup opens a menu of managers, each its own dialog:
   - Tool groups: add empty tool groups, or remove one — its tools move to "Ungrouped", cutters are
     never deleted with a label;
-  - Materials, the list Carvepath offers for a job: add one, or remove one along with every
-    tool's cutting data for it (the tools stay);
+  - Materials: the folder's `materials.json` — the material database SolidCraft's routing keeps
+    per user — with the open database's own material list below it (see
+    [Materials](#materials));
 - every save runs Carvepath's own checks first, and a refused change never touches the file;
 - a save from a page whose copy is out of date (the file changed in another tab, from the CLI,
   or in Carvepath) is refused rather than overwriting the newer file, and the page offers to
@@ -81,7 +82,13 @@ tooldb import  [FILE] OTHER.json [--group G]  merge another database in
 tooldb import  [FILE] TOOLS.vtdb [--group G] [--machine M]
                                               merge a Vectric tool database in (see below)
 tooldb export  [FILE] OUT.json [--group G] [--tool KEY] [--machine M] [--force]
-tooldb check   [FILE]                         validate without changing; lists warnings
+tooldb check   [FILE] [--materials FILE]       validate without changing; lists warnings
+tooldb material list    [--materials FILE] [--json]
+tooldb material add     [--materials FILE] --name NAME [options]
+tooldb material edit    [--materials FILE] KEY [options] [--no-cuts-like]
+tooldb material copy    [--materials FILE] KEY [--as NAME]
+tooldb material delete  [--materials FILE] KEY
+tooldb material restore-starters [--materials FILE]
 ```
 
 `FILE` defaults to `./carvepath-tools.json`. `KEY` is a tool's id, its name in any case, or its
@@ -106,6 +113,18 @@ Tool options (`add`, `edit`):
 | `--cutting` | `material,machine,pass_depth,stepover,rpm,feed,plunge_feed`, repeatable; empty trailing fields take Carvepath's defaults |
 | `--number` | `machine,number`, repeatable; numbers run 1–40, the range Carvepath's panels show, one tool per number on a machine |
 
+Material options (`material add`, `material edit`):
+
+| flag | meaning |
+|---|---|
+| `--name` | material name (add: required; edit: rename) |
+| `--category` | `wood`, `plastic`, `metal`, `foam`, `composite`, `other` |
+| `--other-name` | another name that finds it, repeatable (replaces the whole set) |
+| `--thickness` | a sheet thickness, repeatable (replaces the whole set): a number is mm; inches may be typed as a fraction or decimal with `in` or `"` (`3/4in`, `0.75in`, `19mm`) — kept as mm |
+| `--notes` / `--warning` | free-form notes; a hazard to show when it is picked |
+| `--laser` | `yes`, `no` or `unknown` — whether a laser may cut it |
+| `--cuts-like` | the material this one cuts like, by id or name (edit: `--no-cuts-like` takes the answer away) |
+
 Examples:
 
 ```sh
@@ -116,6 +135,34 @@ tooldb edit shop.json T7 --units mm --corner-radius 1.5
 tooldb export shop.json vbits.json --group V-Bits
 tooldb import shop.json second-shop.json
 ```
+
+## Materials
+
+A folder may hold `materials.json` beside its tool databases: the material database SolidCraft's
+routing keeps per user — materials with a category, other names, sheet thicknesses, notes, a hazard
+warning, the laser answer, and what each cuts like (`cuts_like`). tooldb manages it beside the tool
+databases:
+
+- The `material` commands above take `--materials FILE`; by default `./materials.json`. A new
+  materials database is made with the starter set, never empty — SolidCraft never re-seeds a file
+  that is there, so an empty `materials.json` would silently mean "this shop has no materials".
+  `material restore-starters` makes the file, or adds the starters it lacks.
+- The web UI's Setup › Materials manager edits the folder's file — every field, with a `cuts_like`
+  picker — under the same unsaved-changes guards and ETag/409 discipline as the tool editor: the
+  host holds no lock on the file, so every save carries the version the page loaded and the server
+  re-reads before writing. The open database's own material list, Carvepath's interface, is managed
+  below it.
+- Removing a material in the manager removes its cutting rows and name-list entries from every tool
+  database of the folder, and says how many went where. The CLI's `material delete` touches only
+  `materials.json`, and says what the tool databases still hold.
+- `tooldb check` reads the folder's material database when there is one and reports where the two
+  kinds of file disagree: cutting rows no database material — nor any material it cuts like —
+  answers (SolidCraft refuses the export for a tool whose only rows are like these), materials no
+  tool holds cutting data for, and each database's top-level `materials` name list against the
+  database's entries, in both directions.
+
+Nothing about what Carvepath reads changes: the library's name list and cutting rows remain its
+interface; the material database is SolidCraft's.
 
 ## Vectric tool databases
 

@@ -30,7 +30,39 @@ usage:
   tooldb export  [FILE] OUT.json [--group G] [--tool KEY] [--machine M] [--force]
                                                 write a copy, whole or filtered (--force
                                                 replaces an existing OUT.json)
-  tooldb check   [FILE]                         validate without changing; lists warnings
+  tooldb check   [FILE] [--materials FILE]      validate without changing; lists warnings,
+                                                 and with the folder's material database,
+                                                 where the two files disagree
+
+material commands — the folder's materials.json, or --materials FILE:
+  tooldb material list [--materials FILE] [--json]
+                                                 list the materials, with how much of the
+                                                 folder's tool databases use them
+  tooldb material add [--materials FILE] --name NAME [options]
+                                                 add a material; makes the file with the
+                                                 starter set if the folder has none yet
+  tooldb material edit [--materials FILE] KEY [options] [--no-cuts-like]
+                                                 change a material; only given options change
+  tooldb material copy [--materials FILE] KEY [--as NAME]
+                                                 copy a material (default name: \"NAME copy\")
+  tooldb material delete [--materials FILE] KEY
+                                                 remove a material from materials.json, and
+                                                 say what the tool databases still hold
+  tooldb material restore-starters [--materials FILE]
+                                                 make the database with the starter set, or
+                                                 add the starters it lacks
+
+options for material add and edit:
+  --name NAME            material name (add: required; edit: rename)
+  --category CAT         one of: wood, plastic, metal, foam, composite, other
+  --other-name NAME      another name that finds it, repeatable (replaces the whole set)
+  --thickness T          a sheet thickness, repeatable (replaces the whole set): a number is
+                         mm; inches may be typed as a fraction or decimal with in or \"
+                         (3/4in, 0.75in, 19mm) — kept as mm
+  --notes TEXT           free-form notes
+  --warning TEXT         a hazard to show when it is picked
+  --laser YES|NO|UNKNOWN whether a laser may cut it
+  --cuts-like KEY        the material this one cuts like, by id or name
 
 options for add and edit:
   --name NAME            tool name (add: required; edit: rename, keeps the id)
@@ -52,7 +84,9 @@ options for add and edit:
   --number SPEC          tool number, repeatable: machine,number (1..=40)
 
 a tool is named by KEY: its id, its name (any case), or its number on --machine
-(\"7\", \"T7\", \"#7\"). FILE defaults to ./carvepath-tools.json.
+(\"7\", \"T7\", \"#7\"). FILE defaults to ./carvepath-tools.json. A material is named by
+KEY: its id, its name, or one of its other names (any case); the material database
+defaults to ./materials.json — the file a folder holds beside its tool databases.
 
 examples:
   tooldb init shop.json
@@ -60,6 +94,7 @@ examples:
       --cutting \"MDF,My router,1.2,0.4,18000,2400,700\"
   tooldb list shop.json --machine \"My router\"
   tooldb edit shop.json T7 --diameter 6.35 --units mm
+  tooldb material add --name \"Baltic birch\" --category wood --thickness 12 --thickness 3/4in
 ";
 
 fn main() -> ExitCode {
@@ -131,7 +166,22 @@ fn flags_for(command: &str) -> Option<Flags> {
         "copy" => f(&["as", "group", "machine"], &[], 2),
         "import" => f(&["group", "machine"], &[], 2),
         "export" => f(&["group", "tool", "machine"], &["force"], 2),
-        "check" => f(&[], &[], 1),
+        "check" => f(&["materials"], &[], 1),
+        _ => None,
+    }
+}
+
+/// What `material <sub>` takes. Anything else is a usage error, like the tools' flags.
+fn material_flags(sub: &str) -> Option<Flags> {
+    const MAT_VALUES: [&str; 9] = ["name", "category", "other-name", "thickness", "notes", "warning", "laser", "cuts-like", "materials"];
+    let f = |values, switches, positionals| Some(Flags { values, switches, positionals });
+    match sub {
+        "list" => f(&["materials"], &["json"], 0),
+        "add" => f(&MAT_VALUES, &[], 0),
+        "edit" => f(&MAT_VALUES, &["no-cuts-like"], 1),
+        "copy" => f(&["materials", "as"], &[], 1),
+        "delete" => f(&["materials"], &[], 1),
+        "restore-starters" => f(&["materials"], &[], 0),
         _ => None,
     }
 }
@@ -574,7 +624,296 @@ fn cmd_check(cli: &Cli) -> Result<ExitCode, String> {
     for w in lib.warnings() {
         println!("warning: {w}");
     }
+    // With the folder's material database beside the file (or an explicit --materials), the
+    // coherence report: what the two files say to each other. Same rule — worth fixing, not fatal.
+    let mat_path = match cli.get("materials") {
+        Some(p) => Some(PathBuf::from(p)),
+        None => folder_materials(&path),
+    };
+    if let Some(mat_path) = mat_path {
+        // A material database that cannot be read is a note, not a failed check — the tool file
+        // is fine, and the report was never meant to change the exit code — unless --materials
+        // named it, and then reading it is the question.
+        let mats = match load_materials(&mat_path) {
+            Ok(m) => m,
+            Err(e) => {
+                if cli.get("materials").is_some() {
+                    return Err(e);
+                }
+                eprintln!("note: {e} — the coherence report is skipped");
+                return Ok(ExitCode::SUCCESS);
+            }
+        };
+        let (libs, notes) = tooldb::coherence::scan_folder(folder_of(&path), tooldb::materials::MATERIALS_FILE);
+        let pairs: Vec<(&str, &Library)> = libs.iter().map(|(n, l)| (n.as_str(), l)).collect();
+        let report = tooldb::coherence::report(&pairs, &mats);
+        for n in &notes {
+            eprintln!("note: {n}");
+        }
+        if report.dbs == 0 {
+            eprintln!("note: no tool databases in this folder — nothing here counts the materials' cutting data");
+        }
+        for w in report.warnings() {
+            println!("warning: {w}");
+        }
+    }
     Ok(ExitCode::SUCCESS)
+}
+
+// ------------------------------------------------------------- materials ----
+
+/// The materials file a command works on: `--materials FILE`, or `materials.json` in the cwd.
+fn materials_file(cli: &Cli) -> PathBuf {
+    cli.get("materials").map(PathBuf::from).unwrap_or_else(|| PathBuf::from(tooldb::materials::MATERIALS_FILE))
+}
+
+/// The folder's material database: `materials.json` beside a file, when the folder holds one.
+fn folder_materials(file: &Path) -> Option<PathBuf> {
+    let guess = folder_of(file).join(tooldb::materials::MATERIALS_FILE);
+    guess.exists().then_some(guess)
+}
+
+/// A file's folder: its parent, or the working directory when the name carries no directory.
+fn folder_of(file: &Path) -> &Path {
+    file.parent().filter(|d| !d.as_os_str().is_empty()).unwrap_or(Path::new("."))
+}
+
+fn load_materials(path: &Path) -> Result<tooldb::materials::Materials, String> {
+    match std::fs::read_to_string(path) {
+        Ok(text) => tooldb::materials::Materials::parse(&text),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Err(format!(
+            "no such file: {} — make one with the starter set: `tooldb material restore-starters --materials {}`",
+            path.display(),
+            path.display()
+        )),
+        Err(e) => Err(format!("{} can't be read: {e}", path.display())),
+    }
+}
+
+fn parse_category(s: &str) -> Result<tooldb::materials::MaterialCategory, String> {
+    match s.trim().to_ascii_lowercase().as_str() {
+        "wood" => Ok(tooldb::materials::MaterialCategory::Wood),
+        "plastic" => Ok(tooldb::materials::MaterialCategory::Plastic),
+        "metal" => Ok(tooldb::materials::MaterialCategory::Metal),
+        "foam" => Ok(tooldb::materials::MaterialCategory::Foam),
+        "composite" => Ok(tooldb::materials::MaterialCategory::Composite),
+        "other" => Ok(tooldb::materials::MaterialCategory::Other),
+        _ => Err(format!("'{s}' is not a category; use wood, plastic, metal, foam, composite or other")),
+    }
+}
+
+fn parse_laser(s: &str) -> Result<tooldb::materials::LaserUse, String> {
+    match s.trim().to_ascii_lowercase().as_str() {
+        "yes" => Ok(tooldb::materials::LaserUse::Yes),
+        "no" => Ok(tooldb::materials::LaserUse::No),
+        "unknown" => Ok(tooldb::materials::LaserUse::Unknown),
+        _ => Err(format!("'{s}' is not a laser answer; use yes, no or unknown")),
+    }
+}
+
+/// The spec `material add` and `material edit` build from flags: only what is given is set.
+fn material_spec(cli: &Cli) -> Result<ops::MaterialSpec, String> {
+    let category = match cli.get("category") {
+        None => None,
+        Some(s) => Some(parse_category(s)?),
+    };
+    let other_names =
+        cli.has("other-name").then(|| cli.all("other-name").into_iter().map(|s| s.trim().to_string()).filter(|s| !s.is_empty()).collect());
+    let thicknesses =
+        cli.has("thickness").then(|| cli.all("thickness").into_iter().map(ops::parse_thickness).collect::<Result<Vec<_>, _>>()).transpose()?;
+    let laser = match cli.get("laser") {
+        None => None,
+        Some(s) => Some(parse_laser(s)?),
+    };
+    Ok(ops::MaterialSpec {
+        name: cli.get("name").map(|n| n.to_string()),
+        category,
+        other_names,
+        thicknesses,
+        notes: cli.get("notes").map(|n| n.to_string()),
+        warning: cli.get("warning").map(|w| w.to_string()),
+        laser,
+        cuts_like: cli.get("cuts-like").map(|c| c.to_string()),
+        clear_cuts_like: cli.has("no-cuts-like"),
+    })
+}
+
+/// The folder's tool databases beside a materials file, for the usage counts and the delete note.
+fn folder_libs(mat_path: &Path) -> (Vec<(String, tooldb::db::Library)>, Vec<String>) {
+    tooldb::coherence::scan_folder(folder_of(mat_path), tooldb::materials::MATERIALS_FILE)
+}
+
+fn cmd_material_list(cli: &Cli) -> Result<ExitCode, String> {
+    let path = materials_file(cli);
+    let db = load_materials(&path)?;
+    let (libs, notes) = folder_libs(&path);
+    let pairs: Vec<(&str, &tooldb::db::Library)> = libs.iter().map(|(n, l)| (n.as_str(), l)).collect();
+    let report = tooldb::coherence::report(&pairs, &db);
+    for n in &notes {
+        eprintln!("note: {n}");
+    }
+    if libs.is_empty() {
+        // SolidCraft keeps materials.json beside the tool-libraries folder, not inside it: a
+        // folder with no tool database counts nothing, and says so rather than showing zero.
+        eprintln!("note: no tool databases in this folder — nothing here counts the materials' cutting data");
+    }
+    if cli.has("json") {
+        let out: Vec<serde_json::Value> = db
+            .materials
+            .iter()
+            .map(|m| {
+                let usage = report.usage.iter().find(|u| u.id == m.id);
+                let mut v = serde_json::to_value(m).map_err(|e| e.to_string())?;
+                v["tools"] = serde_json::json!(usage.map(|u| u.tools).unwrap_or(0));
+                v["rows"] = serde_json::json!(usage.map(|u| u.rows).unwrap_or(0));
+                Ok(v)
+            })
+            .collect::<Result<_, String>>()?;
+        println!("{}", serde_json::to_string_pretty(&out).map_err(|e| e.to_string())?);
+        return Ok(ExitCode::SUCCESS);
+    }
+    if db.materials.is_empty() {
+        println!(
+            "no materials in {} — `tooldb material restore-starters --materials {}` fills it with the starter set",
+            path.display(),
+            path.display()
+        );
+        return Ok(ExitCode::SUCCESS);
+    }
+    // Columns: name, category, laser, cuts like, tools, rows. Widths follow the widest cell.
+    let like = |m: &tooldb::materials::Material| {
+        m.cuts_like.as_deref().and_then(|id| db.materials.iter().find(|x| x.id == id)).map(|l| l.name.clone()).unwrap_or_default()
+    };
+    let cells: Vec<[String; 6]> = db
+        .materials
+        .iter()
+        .map(|m| {
+            let u = report.usage.iter().find(|u| u.id == m.id);
+            [
+                m.name.clone(),
+                format!("{:?}", m.category).to_ascii_lowercase(),
+                format!("{:?}", m.laser).to_ascii_lowercase(),
+                like(m),
+                u.map(|u| u.tools.to_string()).unwrap_or_else(|| "-".into()),
+                u.map(|u| u.rows.to_string()).unwrap_or_else(|| "-".into()),
+            ]
+        })
+        .collect();
+    let width = |col: usize, header: &str| cells.iter().map(|c| c[col].len()).max().unwrap_or(0).max(header.len());
+    let (wn, wc, wl) = (width(0, "NAME"), width(1, "CATEGORY"), width(3, "CUTS LIKE"));
+    let row =
+        |c: &[String; 6]| format!("{:<wn$}  {:<wc$}  {:<7}  {:<wl$}  {:>5}  {:>4}", c[0], c[1], c[2], c[3], c[4], c[5], wn = wn, wc = wc, wl = wl);
+    println!("{}", row(&["NAME".into(), "CATEGORY".into(), "LASER".into(), "CUTS LIKE".into(), "TOOLS".into(), "ROWS".into()]));
+    for c in &cells {
+        println!("{}", row(c));
+    }
+    Ok(ExitCode::SUCCESS)
+}
+
+fn cmd_material_add(cli: &Cli) -> Result<ExitCode, String> {
+    let path = materials_file(cli);
+    // A folder with no materials file gets one made with the starter set: a new materials
+    // database is never empty (SolidCraft never re-seeds a file that is there).
+    let (mut db, made) = if path.exists() { (load_materials(&path)?, false) } else { (tooldb::materials::starter_materials(), true) };
+    let s = material_spec(cli)?;
+    let id = ops::mat_add(&mut db, &s)?;
+    tooldb::store::save_materials(&path, &db)?;
+    if made {
+        println!("made {} with the {} starter materials", path.display(), db.materials.len() - 1);
+    }
+    println!("added {id}");
+    Ok(ExitCode::SUCCESS)
+}
+
+fn cmd_material_edit(cli: &Cli) -> Result<ExitCode, String> {
+    let path = materials_file(cli);
+    let mut db = load_materials(&path)?;
+    let key = cli.positionals.first().ok_or("which material? give its id, name, or another name")?;
+    let s = material_spec(cli)?;
+    ops::mat_edit(&mut db, key, &s)?;
+    tooldb::store::save_materials(&path, &db)?;
+    println!("updated {key}");
+    Ok(ExitCode::SUCCESS)
+}
+
+fn cmd_material_copy(cli: &Cli) -> Result<ExitCode, String> {
+    let path = materials_file(cli);
+    let mut db = load_materials(&path)?;
+    let key = cli.positionals.first().ok_or("which material? give its id, name, or another name")?;
+    let new_id = ops::mat_copy(&mut db, key, cli.get("as"))?;
+    tooldb::store::save_materials(&path, &db)?;
+    println!("copied {key} as {new_id}");
+    Ok(ExitCode::SUCCESS)
+}
+
+fn cmd_material_delete(cli: &Cli) -> Result<ExitCode, String> {
+    let path = materials_file(cli);
+    let mut db = load_materials(&path)?;
+    let key = cli.positionals.first().ok_or("which material? give its id, name, or another name")?;
+    // Its names before it goes, to say what the folder's tool databases still hold.
+    let names: Vec<String> = db.find(key).map(|m| m.names().map(str::to_string).collect()).unwrap_or_default();
+    let unlinked = ops::mat_delete(&mut db, key)?;
+    tooldb::store::save_materials(&path, &db)?;
+    println!("deleted {key}");
+    if !unlinked.is_empty() {
+        println!("no longer cut like: {}", unlinked.join(", "));
+    }
+    let (libs, _) = folder_libs(&path);
+    let pairs: Vec<(&str, &tooldb::db::Library)> = libs.iter().map(|(n, l)| (n.as_str(), l)).collect();
+    let left = tooldb::coherence::rows_naming(&pairs, &names);
+    let rows: usize = left.iter().map(|(_, n)| n).sum();
+    if rows > 0 {
+        let files: Vec<String> = left.iter().map(|(f, n)| format!("{f} ({n})")).collect();
+        println!("note: {} cutting rows in the tool databases still name it — {} — `tooldb check --materials {}` lists them; the web UI's Materials manager removes them", rows, files.join(", "), path.display());
+    }
+    Ok(ExitCode::SUCCESS)
+}
+
+fn cmd_material_restore(cli: &Cli) -> Result<ExitCode, String> {
+    let path = materials_file(cli);
+    // Making the file is restoring into it: a new materials database gets the starter set.
+    let mut db = if path.exists() { load_materials(&path)? } else { tooldb::materials::Materials::default() };
+    let (added, skipped) = ops::mat_restore(&mut db);
+    tooldb::store::save_materials(&path, &db)?;
+    if added.is_empty() {
+        println!("every starter material is already in {}", path.display());
+    } else {
+        println!("added {} starter materials to {}", added.len(), path.display());
+    }
+    for (name, in_place) in &skipped {
+        println!("left out '{name}' — '{in_place}' is in its place");
+    }
+    Ok(ExitCode::SUCCESS)
+}
+
+fn run_material(args: &[String]) -> Result<ExitCode, String> {
+    let Some(sub) = args.first() else {
+        eprint!("{USAGE}");
+        return Ok(ExitCode::from(2));
+    };
+    if args[1..].iter().any(|a| a == "--help" || a == "-h") {
+        print!("{USAGE}");
+        return Ok(ExitCode::SUCCESS);
+    }
+    let Some(spec) = material_flags(sub) else {
+        eprint!("tooldb: 'material {sub}' is not a command; try list, add, edit, copy, delete or restore-starters\n\n{USAGE}");
+        return Ok(ExitCode::from(2));
+    };
+    let cli = match Cli::parse(sub, &args[1..], &spec) {
+        Ok(cli) => cli,
+        Err(msg) => {
+            eprintln!("tooldb: material {sub}: {msg}\nrun `tooldb --help` for usage");
+            return Ok(ExitCode::from(2));
+        }
+    };
+    match sub.as_str() {
+        "list" => cmd_material_list(&cli),
+        "add" => cmd_material_add(&cli),
+        "edit" => cmd_material_edit(&cli),
+        "copy" => cmd_material_copy(&cli),
+        "delete" => cmd_material_delete(&cli),
+        _ => cmd_material_restore(&cli),
+    }
 }
 
 // ---------------------------------------------------------------- dispatch ----
@@ -587,6 +926,9 @@ fn run(args: &[String]) -> Result<ExitCode, String> {
     if matches!(command.as_str(), "-h" | "--help" | "help") {
         print!("{USAGE}");
         return Ok(ExitCode::SUCCESS);
+    }
+    if command == "material" {
+        return run_material(&args[1..]);
     }
     let Some(spec) = flags_for(command) else {
         eprint!("tooldb: '{command}' is not a command\n\n{USAGE}");

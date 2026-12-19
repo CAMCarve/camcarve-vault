@@ -5,6 +5,18 @@ release workflow refuses a tag `vX.Y.Z` without a `## X.Y.Z` section.
 
 ## Unreleased
 
+- Materials management: a folder may hold `materials.json` beside its tool databases — the material
+  database SolidCraft's routing keeps per user, with categories, other names, sheet thicknesses,
+  notes, hazard warnings, the laser answer, and what each material cuts like. The CLI manages it
+  (`tooldb material list/add/edit/copy/delete/restore-starters`, `--materials FILE`; a new file is
+  made with the starter set, never empty), and the web UI's Materials manager edits it under the
+  same unsaved-changes guards and ETag/409 discipline as the tool editor, with the open database's
+  own material list below it. Removing a material in the manager takes its cutting rows and
+  name-list entries with it in every tool database of the folder, and says how many went where.
+  `tooldb check` reads the folder's material database when there is one and reports where the files
+  disagree: cutting rows no database material answers, materials no tool holds cutting data for,
+  and each database's material list against the database's entries. Nothing about what Carvepath
+  reads changes — the library's name list and cutting rows remain its interface.
 - Laser tools: `laser` is the eighth kind, and a cutting row carries `power_pct`, `passes` and
   `air_assist` as Carvepath 0.3.0 and later write them. The web UI offers Laser as a kind, and
   its Save carries back the fields its form does not show — a laser's power, passes and air

@@ -1116,3 +1116,126 @@ fn the_shared_files_above_solidcrafts_tool_libraries_are_used() {
     assert_eq!(std::fs::read_to_string(data.join("machines.json")).expect("read"), "{oops");
     let _ = std::fs::remove_dir_all(data);
 }
+
+fn get_tagged(port: u16, path: &str) -> (serde_json::Value, String) {
+    let (_, head, body) = raw(port, &format!("GET {path} HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\n\r\n"));
+    let tag = head.lines().find_map(|l| l.strip_prefix("ETag: ")).expect("etag").to_string();
+    (serde_json::from_str(&body).expect("json"), tag)
+}
+
+/// A folder with SolidCraft's machines, and Carvepath's old starter tools, all on "My router".
+fn my_router_folder(tag: &str) -> (PathBuf, u16) {
+    let dir = temp_dir(tag);
+    std::fs::write(dir.join("machines.json"), camcarve_vault::starter::MACHINES).expect("write");
+    std::fs::write(dir.join("shop.json"), include_str!("data/carvepath-starter.json")).expect("write");
+    let port = start(dir.clone());
+    (dir, port)
+}
+
+#[test]
+fn a_machine_name_that_finds_none_is_reported_and_linked() {
+    let (dir, port) = my_router_folder("machlink");
+    let uses = get_json(port, "/api/machines/uses");
+    assert_eq!(uses["machines"], serde_json::json!({}));
+    let lost = &uses["unknown"][0];
+    assert_eq!(lost["name"], "My router");
+    let (entries, tools) = (lost["entries"].as_u64().expect("entries"), lost["tools"].as_array().expect("tools").len());
+
+    let (status, body) = req(port, "POST", "/api/machines/link", Some(r#"{"name": "my router", "id": "generic-grbl-router"}"#));
+    assert_eq!(status, 200, "{body}");
+    assert_eq!(serde_json::from_str::<serde_json::Value>(&body).expect("json")["entries"], entries);
+    let uses = get_json(port, "/api/machines/uses");
+    assert_eq!(uses["unknown"], serde_json::json!([]));
+    assert_eq!(uses["machines"]["generic-grbl-router"].as_array().expect("tools").len(), tools);
+    let lib = get_json(port, "/api/db/shop");
+    assert!(!lib.to_string().contains("My router"), "the name list follows too");
+    assert_eq!(lib["groups"][0]["tools"][0]["numbers"][0]["machine_id"], "generic-grbl-router");
+    let _ = std::fs::remove_dir_all(dir);
+}
+
+/// Linking never leaves a tool with two answers: it is refused, and nothing is written.
+#[test]
+fn linking_a_name_onto_data_that_is_there_is_refused() {
+    let (dir, port) = my_router_folder("machclash");
+    let text = std::fs::read_to_string(dir.join("shop.json")).expect("read");
+    let mut lib: serde_json::Value = serde_json::from_str(&text).expect("json");
+    let on = serde_json::json!({"machine": "Generic GRBL router", "number": 77});
+    lib["groups"][0]["tools"][0]["numbers"].as_array_mut().expect("numbers").push(on);
+    let two_numbers = lib.to_string();
+    lib = serde_json::from_str(&text).expect("json");
+    let first = lib["groups"][0]["tools"][0]["numbers"][0]["number"].clone();
+    lib["groups"][0]["tools"][1]["numbers"] = serde_json::json!([{"machine": "Generic GRBL router", "number": first}]);
+    let shared_number = lib.to_string();
+    lib = serde_json::from_str(&text).expect("json");
+    let mut row = lib["groups"][0]["tools"][0]["cutting"][0].clone();
+    row["machine"] = "Generic GRBL router".into();
+    lib["groups"][0]["tools"][0]["cutting"].as_array_mut().expect("rows").push(row);
+    for (text, message) in [(two_numbers, "already has a number"), (shared_number, "would both be"), (lib.to_string(), "already has cutting data")] {
+        std::fs::write(dir.join("shop.json"), &text).expect("write");
+        let (status, body) = req(port, "POST", "/api/machines/link", Some(r#"{"name": "My router", "id": "generic-grbl-router"}"#));
+        assert!(status == 400 && body.contains(message), "{status} {body}");
+        assert_eq!(std::fs::read_to_string(dir.join("shop.json")).expect("read"), text);
+    }
+    let _ = std::fs::remove_dir_all(dir);
+}
+
+#[test]
+fn the_machines_section_over_http() {
+    let (dir, port) = my_router_folder("machhttp");
+    let (_, stale) = get_tagged(port, "/api/machines");
+    let (status, body) =
+        req(port, "POST", "/api/machines/add", Some(r#"{"spec": {"name": "My router", "spindle": true, "travel_x": 800, "max_rpm": null}}"#));
+    assert_eq!(status, 200, "{body}");
+    let id = serde_json::from_str::<serde_json::Value>(&body).expect("json")["id"].as_str().expect("id").to_string();
+
+    // A page whose copy is out of date can't write.
+    let body = format!(r#"{{"id": "{id}", "spec": {{"name": "Big router"}}}}"#);
+    let put = |tag: &str| {
+        raw(
+            port,
+            &format!(
+                "PUT /api/machines/machine HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\nContent-Type: application/json\r\nIf-Match: {tag}\r\nContent-Length: {}\r\n\r\n{body}",
+                body.len()
+            ),
+        )
+        .0
+    };
+    assert_eq!(put(&stale), 409);
+    assert_eq!(put(&get_tagged(port, "/api/machines").1), 200);
+    // The tools went by the old name alone; the rename gave them the id first.
+    let uses = get_json(port, "/api/machines/uses");
+    assert_eq!(uses["unknown"], serde_json::json!([]));
+    assert!(uses["machines"][&id].as_array().is_some_and(|t| t.len() > 5), "{uses}");
+    assert!(std::fs::read_to_string(dir.join("machines.json")).expect("read").contains("\"travel_x\": 800.0"));
+
+    let tools = std::fs::read_to_string(dir.join("shop.json")).expect("read");
+    assert_eq!(req(port, "POST", "/api/machines/delete", Some(&format!(r#"{{"id": "{id}"}}"#))).0, 200);
+    assert_eq!(std::fs::read_to_string(dir.join("shop.json")).expect("read"), tools, "the tools keep their data");
+    let _ = std::fs::remove_dir_all(dir);
+}
+
+#[test]
+fn a_machines_file_is_imported_by_solidcrafts_rule() {
+    let (dir, port) = my_router_folder("machimport");
+    let mut file: serde_json::Value = serde_json::from_str(camcarve_vault::starter::MACHINES).expect("json");
+    file["machines"][0]["max_rpm"] = 24000.0.into();
+    file["machines"][1]["id"] = "another".into();
+    let mut new = file["machines"][0].clone();
+    (new["id"], new["name"]) = ("new".into(), "New one".into());
+    file["machines"].as_array_mut().expect("machines").push(new);
+    let send = |preview: bool| {
+        let body = serde_json::json!({"content": file.to_string(), "preview": preview}).to_string();
+        let (status, reply) = req(port, "POST", "/api/machines/import", Some(&body));
+        assert_eq!(status, 200, "{reply}");
+        serde_json::from_str::<serde_json::Value>(&reply).expect("json")
+    };
+    let expected = serde_json::json!({"added": ["New one"], "updated": ["Generic GRBL router"], "skipped": [["xTool D1 Pro", "xTool D1 Pro"]]});
+    assert_eq!(send(true), expected);
+    assert_eq!(std::fs::read_to_string(dir.join("machines.json")).expect("read"), camcarve_vault::starter::MACHINES, "a preview writes nothing");
+    assert_eq!(send(false), expected);
+    assert_eq!(get_json(port, "/api/machines")["machines"].as_array().expect("array").len(), 3);
+    for bad in ["{oops", r#"{"version": 9, "machines": []}"#, r#"{"version": 1, "machines": []}"#] {
+        assert_eq!(req(port, "POST", "/api/machines/import", Some(&serde_json::json!({ "content": bad }).to_string())).0, 400, "{bad}");
+    }
+    let _ = std::fs::remove_dir_all(dir);
+}

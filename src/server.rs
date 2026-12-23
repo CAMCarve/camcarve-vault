@@ -30,6 +30,16 @@
 //! databases, or above them when the folder is SolidCraft's tool-libraries):
 //!   GET    /api/machines               the whole library (ETag: its version); 404 when none
 //!   POST   /api/machines/create        make it with the starter machines
+//!   POST   /api/machines/add           add a machine (MachineSpec)   -> {"id"}
+//!   PUT    /api/machines/machine       edit one {"id", spec}
+//!   POST   /api/machines/copy          {"id", "name"?}               -> {"id"}
+//!   POST   /api/machines/delete        {"id"}                        the tools keep their data for it
+//!   POST   /api/machines/restore-starters  add the starters it lacks -> {"added", "skipped"}
+//!   POST   /api/machines/import        {"content", "preview"?}       -> {"added", "updated", "skipped"}
+//!   GET    /api/machines/uses          each machine's tools, and the names in the tool databases
+//!                                      that find no machine -> {"machines", "unknown"}
+//!   POST   /api/machines/link          {"name", "id"}                put such a name's rows and
+//!                                      numbers on a machine -> {"entries", "dbs"}
 //!
 //! The folder's material database (materials.json):
 //!   GET    /api/materials              the whole database (ETag: its version); 404 when the
@@ -63,7 +73,7 @@ use serde::Deserialize;
 use crate::coherence;
 use crate::db::{Library, ToolKind};
 use crate::machines::{Machines, MACHINES_FILE};
-use crate::materials::{Materials, MATERIALS_FILE};
+use crate::materials::{folded, Materials, MATERIALS_FILE};
 use crate::ops::{self, ToolSpec};
 use crate::store;
 
@@ -466,6 +476,42 @@ fn route(dir: &Path, req: &Request, segs: &[&str]) -> ApiResult {
             store::save_machines(&path, &db)?;
             Ok(serde_json::json!({ "ok": true, "machines": db.machines.len() }))
         }
+        ("POST", ["api", "machines", "add"]) => {
+            let mut b: AddMachineBody = body(req)?;
+            b.spec.library_id = library_id(dir, &b.spec);
+            with_machines(dir, if_match, |db| ops::machine_add(db, &b.spec).map(|id| serde_json::json!({ "id": id })))
+        }
+        ("PUT", ["api", "machines", "machine"]) => {
+            let mut b: EditMachineBody = body(req)?;
+            b.spec.library_id = library_id(dir, &b.spec);
+            with_machines(dir, if_match, |db| {
+                let old = db.machines.iter().find(|m| m.id == b.id).cloned().ok_or("the machine is no longer in the library")?;
+                ops::machine_edit(db, &b.id, &b.spec)?;
+                // Tool data that goes by the old name alone gets the id before the name is gone.
+                if db.find(&old.id).is_some_and(|m| folded(&m.name) != folded(&old.name)) {
+                    let (libs, _) = coherence::scan_folder(dir, MATERIALS_FILE);
+                    let mut plan = libs;
+                    plan.retain_mut(|(_, lib)| crate::links::link_machine(lib, &old.id, &old.name) > 0);
+                    write_libs(dir, &plan)?;
+                }
+                Ok(ok())
+            })
+        }
+        ("POST", ["api", "machines", "copy"]) => {
+            let b: CopyMatBody = body(req)?;
+            with_machines(dir, if_match, |db| ops::machine_copy(db, &b.id, b.name.as_deref()).map(|id| serde_json::json!({ "id": id })))
+        }
+        ("POST", ["api", "machines", "delete"]) => {
+            let b: IdBody = body(req)?;
+            with_machines(dir, if_match, |db| ops::machine_delete(db, &b.id).map(|_| ok()))
+        }
+        ("POST", ["api", "machines", "restore-starters"]) => with_machines(dir, if_match, |db| {
+            let (added, skipped) = db.restore_starters();
+            Ok(serde_json::json!({ "ok": true, "added": added, "skipped": skipped }))
+        }),
+        ("POST", ["api", "machines", "import"]) => import_machines(dir, &body(req)?, if_match),
+        ("GET", ["api", "machines", "uses"]) => machine_uses(dir),
+        ("POST", ["api", "machines", "link"]) => link_machine_name(dir, &body(req)?),
         ("GET", ["api", "coherence"]) => {
             let path = materials_path(dir);
             if !path.exists() {
@@ -548,6 +594,33 @@ struct NameBody {
 #[derive(Deserialize)]
 struct AddMatBody {
     spec: ops::MaterialSpec,
+}
+
+#[derive(Deserialize)]
+struct AddMachineBody {
+    spec: ops::MachineSpec,
+}
+
+#[derive(Deserialize)]
+struct EditMachineBody {
+    id: String,
+    spec: ops::MachineSpec,
+}
+
+#[derive(Deserialize)]
+struct ImportMachinesBody {
+    content: String,
+    /// Say what the import would do, and write nothing.
+    #[serde(default)]
+    preview: bool,
+}
+
+#[derive(Deserialize)]
+struct LinkMachineBody {
+    /// The name the tool databases use, which finds no machine.
+    name: String,
+    /// The machine to put its rows and numbers on.
+    id: String,
 }
 
 #[derive(Deserialize)]
@@ -680,6 +753,144 @@ fn get_machines(dir: &Path) -> Result<(serde_json::Value, String), ApiError> {
     let (db, tag) = read_machines(&path)?;
     let value = serde_json::to_value(&db).map_err(|e| format!("the machine library can't be sent: {e}"))?;
     Ok((value, tag))
+}
+
+/// As [`with_materials`], for the machine library.
+fn with_machines<F>(dir: &Path, if_match: Option<&str>, f: F) -> ApiResult
+where
+    F: FnOnce(&mut Machines) -> Result<serde_json::Value, String>,
+{
+    let path = machines_path(dir);
+    let _guard = write_lock();
+    let (mut db, current) = read_machines(&path)?;
+    if if_match.is_some_and(|tag| tag != current) {
+        return Err(changed(&path));
+    }
+    let out = f(&mut db)?;
+    store::save_machines(&path, &db)?;
+    Ok(out)
+}
+
+/// The hidden id of the tool database a spec names, when the folder has it and it has one.
+fn library_id(dir: &Path, spec: &ops::MachineSpec) -> Option<String> {
+    let name = spec.library.as_ref()?.as_deref()?;
+    let (lib, _) = read_db(&db_path(dir, name).ok()?).ok()?;
+    lib.hidden_id().map(str::to_string)
+}
+
+/// Write changed tool databases, each checked before the first is written. A write that fails
+/// names its file and the ones already changed.
+fn write_libs(dir: &Path, plan: &[(String, Library)]) -> Result<(), String> {
+    for (name, lib) in plan {
+        lib.check().map_err(|e| format!("{name}: {e}"))?;
+    }
+    for (i, (name, lib)) in plan.iter().enumerate() {
+        store::save(&dir.join(name), lib).map_err(|e| {
+            let done: Vec<&str> = plan[..i].iter().map(|(n, _)| n.as_str()).collect();
+            if done.is_empty() {
+                e
+            } else {
+                format!("{e} — already changed: {}", done.join(", "))
+            }
+        })?;
+    }
+    Ok(())
+}
+
+/// Add the machines of a file's text, by SolidCraft's own rule: one the library has by id is
+/// brought up to the file's, and one whose name another machine has is left out.
+fn import_machines(dir: &Path, b: &ImportMachinesBody, if_match: Option<&str>) -> ApiResult {
+    let from = Machines::parse(&b.content)?;
+    if from.machines.is_empty() {
+        return Err(ApiError("400 Bad Request", "the file holds no machines".into()));
+    }
+    let path = machines_path(dir);
+    let _guard = write_lock();
+    let mut db = if path.exists() {
+        let (db, current) = read_machines(&path)?;
+        if if_match.is_some_and(|tag| tag != current) {
+            return Err(changed(&path));
+        }
+        db
+    } else {
+        Machines::default()
+    };
+    let (mut added, mut updated, mut skipped) = (Vec::new(), Vec::new(), Vec::new());
+    for m in from.machines {
+        if let Some(held) = db.machines.iter_mut().find(|h| h.id == m.id) {
+            if *held != m {
+                updated.push(held.name.clone());
+                *held = m;
+            }
+        } else if let Some(held) = db.machines.iter().find(|h| folded(&h.name) == folded(&m.name)) {
+            skipped.push((m.name, held.name.clone()));
+        } else {
+            added.push(m.name.clone());
+            db.machines.push(m);
+        }
+    }
+    db.check()?;
+    if !b.preview && !(added.is_empty() && updated.is_empty()) {
+        store::save_machines(&path, &db)?;
+    }
+    Ok(serde_json::json!({ "added": added, "updated": updated, "skipped": skipped }))
+}
+
+/// Which tools each machine has, and the machine names in the tool databases that find none.
+fn machine_uses(dir: &Path) -> ApiResult {
+    let (db, _) = read_machines(&machines_path(dir))?;
+    let (libs, notes) = coherence::scan_folder(dir, MATERIALS_FILE);
+    let mut on: std::collections::BTreeMap<&str, Vec<serde_json::Value>> = Default::default();
+    // By folded name: the name as first met, its entries, and its tools.
+    let mut unknown: std::collections::BTreeMap<String, (String, usize, Vec<serde_json::Value>)> = Default::default();
+    for (file, lib) in &libs {
+        for (_, t) in lib.tools() {
+            for m in &db.machines {
+                let is = |name: &str, id: &Option<String>| crate::links::is_machine(name, id.as_deref(), &m.id, &m.name);
+                let materials: std::collections::BTreeSet<String> =
+                    t.cutting.iter().filter(|c| is(&c.machine, &c.machine_id)).map(|c| folded(&c.material)).collect();
+                let number = t.numbers.iter().find(|n| is(&n.machine, &n.machine_id)).map(|n| n.number);
+                if !materials.is_empty() || number.is_some() {
+                    on.entry(m.id.as_str()).or_default().push(serde_json::json!({
+                        "db": file, "tool_id": t.id, "tool": t.name, "kind": t.geometry.kind, "number": number, "materials": materials.len()
+                    }));
+                }
+            }
+            let mut here: Vec<String> = Vec::new();
+            let names = t.cutting.iter().map(|c| (&c.machine, &c.machine_id)).chain(t.numbers.iter().map(|n| (&n.machine, &n.machine_id)));
+            for (name, _) in names.filter(|(name, id)| crate::links::finds_no_machine(name, id.as_deref(), &db)) {
+                let entry = unknown.entry(folded(name)).or_insert_with(|| (name.trim().to_string(), 0, Vec::new()));
+                entry.1 += 1;
+                if !here.contains(&folded(name)) {
+                    here.push(folded(name));
+                    entry.2.push(serde_json::json!({ "db": file, "tool_id": t.id, "tool": t.name }));
+                }
+            }
+        }
+    }
+    let unknown: Vec<_> =
+        unknown.into_values().map(|(name, entries, tools)| serde_json::json!({ "name": name, "entries": entries, "tools": tools })).collect();
+    Ok(serde_json::json!({ "machines": on, "unknown": unknown, "notes": notes }))
+}
+
+/// Put the rows and numbers of a machine name that finds no machine on the machine `id`, in every
+/// tool database of the folder: they get its id and its name.
+fn link_machine_name(dir: &Path, b: &LinkMachineBody) -> ApiResult {
+    let _guard = write_lock();
+    let (db, _) = read_machines(&machines_path(dir))?;
+    let m = db.machines.iter().find(|m| m.id == b.id).ok_or("the machine is no longer in the library".to_string())?;
+    let (libs, _) = coherence::scan_folder(dir, MATERIALS_FILE);
+    let (mut entries, mut plan) = (0, Vec::new());
+    for (file, mut lib) in libs {
+        let n = crate::links::adopt_name(&mut lib, &b.name, m, &db).map_err(|e| format!("{file}: {e}"))?;
+        if n > 0 {
+            entries += n;
+            plan.push((file, lib));
+        }
+    }
+    write_libs(dir, &plan)?;
+    let dbs: Vec<&str> = plan.iter().map(|(n, _)| n.as_str()).collect();
+    Ok(serde_json::json!({ "ok": true, "entries": entries, "dbs": dbs }))
 }
 
 /// The cutting data for one material across the folder's tools: where each row is, whose it is,

@@ -64,7 +64,8 @@ In the browser:
   which Carvepath offers;
 - **Materials** is the folder's `materials.json` (see [Materials](#materials)), with the cutting data
   every tool has for each one;
-- **Machines** shows the folder's `machines.json` (see [Machines](#machines));
+- **Machines** is the folder's `machines.json` (see [Machines](#machines)), with the tools on each
+  machine. A machine name the tools use that is none of them is shown, with **Link to a machine…**;
 - FOLDER may be SolidCraft's data folder or the `tool-libraries` folder in it: `materials.json` and
   `machines.json` are then the ones SolidCraft uses, above the tool databases;
 - every save runs Carvepath's own checks first, and a refused change never touches the file;

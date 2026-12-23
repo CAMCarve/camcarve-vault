@@ -20,6 +20,7 @@
 use std::path::{Path, PathBuf};
 
 use crate::db::Library;
+use crate::machines::{Machine, Machines};
 use crate::materials::{folded, Materials, MATERIALS_FILE};
 
 pub use crate::machines::MACHINES_FILE;
@@ -184,6 +185,56 @@ pub fn link_machine(lib: &mut Library, id: &str, name: &str) -> usize {
         }
     }
     n
+}
+
+/// Whether a row's or number's machine is none of the library's: its id is of none, or it has no
+/// id and its name finds none. A row for any machine (no name) names none, so it isn't lost.
+pub fn finds_no_machine(machine: &str, machine_id: Option<&str>, db: &Machines) -> bool {
+    !machine.trim().is_empty() && !db.machines.iter().any(|m| is_machine(machine, machine_id, &m.id, &m.name))
+}
+
+/// Put every row and number under the machine name `name` that finds no machine on `to`: they get
+/// its id and its name. Returns how many. Refused, with `lib` part-changed, when a tool would then
+/// have two numbers, or two rows for one material, on the machine, or two tools one number.
+pub fn adopt_name(lib: &mut Library, name: &str, to: &Machine, db: &Machines) -> Result<usize, String> {
+    let mut n = 0;
+    let mut adopt = |machine: &mut String, machine_id: &mut Option<String>| {
+        let lost = folded(machine) == folded(name) && finds_no_machine(machine, machine_id.as_deref(), db);
+        if lost {
+            *machine = to.name.clone();
+            *machine_id = Some(to.id.clone());
+            n += 1;
+        }
+        lost
+    };
+    let mut adopted_numbers = Vec::new();
+    for t in lib.groups.iter_mut().flat_map(|g| &mut g.tools) {
+        let rows: Vec<bool> = t.cutting.iter_mut().map(|c| adopt(&mut c.machine, &mut c.machine_id)).collect();
+        let numbers: Vec<bool> = t.numbers.iter_mut().map(|x| adopt(&mut x.machine, &mut x.machine_id)).collect();
+        let on = |machine: &str, id: &Option<String>| is_machine(machine, id.as_deref(), &to.id, &to.name);
+        for (c, _) in t.cutting.iter().zip(&rows).filter(|(_, adopted)| **adopted) {
+            let same = |o: &&crate::db::Cutting| on(&o.machine, &o.machine_id) && folded(&o.material) == folded(&c.material);
+            if t.cutting.iter().filter(same).count() > 1 {
+                return Err(format!("{} already has cutting data for {} on {}; remove one of the two first", t.name, c.material, to.name));
+            }
+        }
+        if numbers.contains(&true) && t.numbers.iter().filter(|x| on(&x.machine, &x.machine_id)).count() > 1 {
+            return Err(format!("{} already has a number on {}; remove one of the two first", t.name, to.name));
+        }
+        adopted_numbers.extend(t.numbers.iter().zip(&numbers).filter(|(_, a)| **a).map(|(x, _)| (t.id.clone(), t.name.clone(), x.number)));
+    }
+    for (id, tool, number) in &adopted_numbers {
+        let clash = |t: &&crate::db::LibTool| {
+            t.id != *id && t.numbers.iter().any(|x| x.number == *number && is_machine(&x.machine, x.machine_id.as_deref(), &to.id, &to.name))
+        };
+        if let Some(other) = lib.tools().map(|(_, t)| t).find(clash) {
+            return Err(format!("{tool} and {} would both be T{number} on {}; change one of the two first", other.name, to.name));
+        }
+    }
+    if n > 0 {
+        relist(&mut lib.machines, &[(name.to_string(), to.name.clone())]);
+    }
+    Ok(n)
 }
 
 /// A name list after renames: an old name becomes the new one, or goes when the new one is

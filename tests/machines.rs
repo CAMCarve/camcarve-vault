@@ -118,7 +118,9 @@ fn names_are_one_machines_each_in_any_case() {
 fn ids_are_never_used_again() {
     let mut db = starter_machines();
     let first = machine_add(&mut db, &named("Shop")).expect("add");
-    assert_eq!(first.len(), 26);
+    // A version 4 GUID, in 26 base-32 digits.
+    let bits = first.bytes().fold(0u128, |n, b| n << 5 | b"0123456789abcdefghjkmnpqrstvwxyz".iter().position(|d| *d == b).expect("digit") as u128);
+    assert_eq!((first.len(), bits >> 76 & 0xf, bits >> 62 & 3), (26, 4, 2));
     machine_edit(&mut db, "shop", &named("Garage")).expect("rename");
     assert_eq!(db.find("Garage").expect("found").id, first);
     machine_delete(&mut db, "garage").expect("delete");

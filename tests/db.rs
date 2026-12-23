@@ -140,7 +140,7 @@ fn a_laser_tool_carvepath_wrote_reads_and_saves_unchanged() {
     let (_, laser) = golden.tools().next().expect("the golden's one tool");
     // The starter's laser is the same tool, on the machine that runs it.
     let lib = starter();
-    let ours = lib.find("xtool-d1-pro-10-w-laser", "").expect("the starter's laser");
+    let ours = lib.find("xTool D1 Pro 10 W laser", "").expect("the starter's laser");
     assert_eq!((&ours.name, &ours.geometry), (&laser.name, &laser.geometry));
     assert!(ours.number_on("xTool D1 Pro").expect("numbered") <= ops::MAX_TOOL_NUMBER);
 }
@@ -167,8 +167,8 @@ fn a_new_tool_is_numbered_on_the_machine_it_belongs_to() {
 #[test]
 fn find_resolves_id_name_and_number_like_carvepath() {
     let lib = starter();
-    let by_id = lib.find("60-deg-v-bit", "").expect("by id");
     let by_name = lib.find("60 DEG V-BIT", "").expect("by name, any case");
+    let by_id = lib.find(&by_name.id, "").expect("by id");
     let by_number = lib.find("T8", "Generic GRBL router").expect("by number");
     assert_eq!(by_id.id, by_name.id);
     assert_eq!(by_id.id, by_number.id);
@@ -712,7 +712,10 @@ fn copy_names_numbers_and_groups_itself() {
     assert_eq!(c.name, "6 mm end mill copy");
     assert_eq!(
         c.numbers,
-        vec![Number { machine_id: Some("generic-grbl-router".into()), ..Number::new("Generic GRBL router", 14) }],
+        vec![Number {
+            machine_id: lib.find("T3", "Generic GRBL router").expect("T3").numbers[0].machine_id.clone(),
+            ..Number::new("Generic GRBL router", 14)
+        }],
         "the next free number, not T3 again"
     );
     let group = lib.tools().find(|(_, t)| t.id == id).map(|(g, _)| g.name.clone());
@@ -874,4 +877,20 @@ fn a_tools_id_says_nothing_of_its_name() {
     let mut clash = other.clone();
     ops::import(&mut clash, &other, None).expect("import");
     assert!(clash.tools().all(|(_, t)| camcarve_vault::ids::is_guid(&t.id)));
+}
+
+/// The starters' ids are fixed, and GUIDs like every other: SolidCraft ships the same ones.
+#[test]
+fn every_starter_id_is_a_guid() {
+    let lib = starter();
+    let machines = camcarve_vault::machines::starter_machines();
+    let materials = camcarve_vault::materials::starter_materials();
+    let ids: Vec<&str> = (lib.tools().map(|(_, t)| t.id.as_str()))
+        .chain(machines.machines.iter().map(|m| m.id.as_str()))
+        .chain(materials.materials.iter().map(|m| m.id.as_str()))
+        .collect();
+    assert_eq!(ids.iter().collect::<std::collections::BTreeSet<_>>().len(), ids.len());
+    for id in ids {
+        assert!(camcarve_vault::ids::is_guid(id), "{id}");
+    }
 }

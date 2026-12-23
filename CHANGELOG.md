@@ -4,7 +4,7 @@ CAMCarve Vault (tooldb up to 0.2.0) manages Carvepath tool databases and the mat
 beside them. Each release's notes are its section here: the
 release workflow refuses a tag `vX.Y.Z` without a `## X.Y.Z` section.
 
-## Unreleased
+## 0.3.0
 
 - A fresh starter set shows no warnings (#35). A material without cutting data, or missing from a tool
   database's Carvepath list, is no longer called something to fix; the material list still shows
@@ -12,6 +12,8 @@ release workflow refuses a tag `vX.Y.Z` without a `## X.Y.Z` section.
 - Every id the Vault makes is a random GUID (#30), never made from the tool's or material's name.
   SolidCraft and the Vault add to the same files, and could give two different records one id.
   `add` and `copy` now print the name with the id: `added 6 mm upcut (1jjd15ax…)`.
+  The starters have fixed GUIDs, the same ones SolidCraft ships. Ids in files you already have are
+  left as they are.
 - The tool editor lists the machines a tool is used on, each with its number, and shows the cutting
   data for one of them at a time (#25). Machines and materials are picked from your libraries and
   linked by id. A name that is none of yours is marked, and kept. Saving a tool sends back every row
@@ -44,8 +46,7 @@ release workflow refuses a tag `vX.Y.Z` without a `## X.Y.Z` section.
 - tooldb is now **CAMCarve Vault**, since it manages more than tools (#21). The command is
   `camcarve-vault` and the web UI's is `camcarve-vault-ui`; the wasm component and the release
   archives are named the same way. Scripts that call `tooldb` or `tooldb-ui` must call the new
-  names. No file changes: `carvepath-tools.json`, `materials.json` and the starter set are as they
-  were.
+  names. Your files keep their names: `carvepath-tools.json` and `materials.json`.
 - Cutting rows and tool numbers link to their material and machine by id, as SolidCraft now writes
   them (`material_id`, `machine_id`; #17). The coherence report, `camcarve-vault check` and a material's
   removal count a row with an id as that material's whatever its name, so a material renamed in

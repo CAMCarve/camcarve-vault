@@ -135,12 +135,12 @@ fn ids_are_never_used_again() {
 fn a_spec_clears_with_null_and_leaves_what_it_does_not_name() {
     let mut db = starter_machines();
     let spec = |json: &str| serde_json::from_str::<MachineSpec>(json).expect("spec");
-    machine_edit(&mut db, "generic-grbl-router", &spec(r#"{"travel_x": 800, "max_rpm": 24000, "library": "Shop"}"#)).expect("edit");
+    machine_edit(&mut db, "Generic GRBL router", &spec(r#"{"travel_x": 800, "max_rpm": 24000, "library": "Shop"}"#)).expect("edit");
     db.machines[0].library_id = Some("lib-1".into());
-    machine_edit(&mut db, "generic-grbl-router", &spec(r#"{"travel_x": null, "library": "Shop"}"#)).expect("edit");
+    machine_edit(&mut db, "Generic GRBL router", &spec(r#"{"travel_x": null, "library": "Shop"}"#)).expect("edit");
     let m = &db.machines[0];
     assert_eq!((m.travel_x, m.max_rpm, m.library_id.as_deref()), (None, Some(24000.0), Some("lib-1")));
-    machine_edit(&mut db, "generic-grbl-router", &spec(r#"{"library": null}"#)).expect("edit");
+    machine_edit(&mut db, "Generic GRBL router", &spec(r#"{"library": null}"#)).expect("edit");
     assert_eq!((&db.machines[0].library, &db.machines[0].library_id), (&None, &None));
 }
 

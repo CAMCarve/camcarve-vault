@@ -104,6 +104,8 @@ fn cutting(rows: Rows) -> Vec<Cutting> {
         .map(|(m, (pass_depth, stepover, rpm, feed, plunge_feed))| Cutting {
             material: m.to_string(),
             machine: MACHINE.to_string(),
+            material_id: None,
+            machine_id: None,
             pass_depth,
             stepover,
             rpm,
@@ -127,6 +129,8 @@ fn laser_rows() -> Vec<Cutting> {
         .map(|(material, feed, passes)| Cutting {
             material: material.to_string(),
             machine: MACHINE.to_string(),
+            material_id: None,
+            machine_id: None,
             pass_depth: 1.5,
             stepover: 0.4,
             rpm: 18000.0,

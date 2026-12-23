@@ -166,6 +166,26 @@ databases:
   tool holds cutting data for, and each database's top-level `materials` name list against the
   database's entries, in both directions.
 
+### Links by id
+
+SolidCraft writes an optional `material_id` beside a cutting row's `material`, and a `machine_id`
+beside a row's or tool number's `machine`. These are the ids of its material database and of its
+machine library (`machines.json`, beside `materials.json`). A row with an id belongs to that
+material or machine whatever either is called now, so a rename keeps every tool's data. A row
+without one, from an older file or from Carvepath, goes by its name. tooldb follows the same rules:
+
+- `tooldb check`, the coherence report and a material's removal count a row with an id as that
+  material's, and a row without one by its name.
+- When tooldb saves an edited database, a row or number without an id gets one when its name finds
+  exactly one material or machine. A row whose id finds its record, and whose name is none of
+  that record's names, takes the record's current name, so Carvepath follows a rename too. The
+  database's name list goes with it. A name another record shares, or an id nothing has, is left
+  as it is.
+- The files are found beside the database, or, for a database in SolidCraft's own
+  `tool-libraries` folder, in the data folder above it.
+- `init` and a new database from the page are Carvepath's starter set, byte for byte: nothing is
+  linked there.
+
 What Carvepath reads keeps its shape: the library's name list and cutting rows remain its
 interface, and Carvepath needs nothing from the material database, which is SolidCraft's. The
 removal described above is the one action here that edits the tool databases themselves.

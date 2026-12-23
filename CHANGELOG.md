@@ -3,6 +3,16 @@
 tooldb manages Carvepath tool database files. Each release's notes are its section here: the
 release workflow refuses a tag `vX.Y.Z` without a `## X.Y.Z` section.
 
+## Unreleased
+
+- Cutting rows and tool numbers link to their material and machine by id, as SolidCraft now writes
+  them (`material_id`, `machine_id`; #17). The coherence report, `tooldb check` and a material's
+  removal count a row with an id as that material's whatever its name, so a material renamed in
+  SolidCraft no longer turns its rows into orphans. Saving an edited database links rows and
+  numbers by name to the folder's `materials.json` and `machines.json` (or the data folder's, for
+  SolidCraft's `tool-libraries` folder), and brings renamed labels up to date. `init` stays
+  Carvepath's starter, byte for byte.
+
 ## 0.2.0
 
 - Parity re-checked against Carvepath 0.5.0's engine, and the docs corrected to what it ships:

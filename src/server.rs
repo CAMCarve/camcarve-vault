@@ -601,7 +601,7 @@ where
         return Err(changed(&path));
     }
     let out = f(&mut lib)?;
-    store::save(&path, &lib)?;
+    store::save_edited(&path, &lib)?;
     Ok(out)
 }
 
@@ -658,7 +658,8 @@ fn delete_material(dir: &Path, id: &str, if_match: Option<&str>) -> ApiResult {
         return Err(changed(&mat_path));
     }
     let id = id.trim();
-    let names: Vec<String> = db.find(id).map(|m| m.names().map(str::to_string).collect()).ok_or_else(|| format!("no material matching '{id}'"))?;
+    let (mat_id, names): (String, Vec<String>) =
+        db.find(id).map(|m| (m.id.clone(), m.names().map(str::to_string).collect())).ok_or_else(|| format!("no material matching '{id}'"))?;
     let unlinked = ops::mat_delete(&mut db, id)?;
     // Prepare: drop the material from every tool database of the folder that holds it, and check
     // the result before anything is written — a database that cannot hold the removal (a row of
@@ -666,7 +667,7 @@ fn delete_material(dir: &Path, id: &str, if_match: Option<&str>) -> ApiResult {
     let (libs, notes) = coherence::scan_folder(dir, MATERIALS_FILE);
     let mut plan: Vec<(String, Library, usize, Vec<String>)> = Vec::new();
     for (name, mut lib) in libs {
-        let (gone, listed) = ops::drop_material(&mut lib, &names);
+        let (gone, listed) = ops::drop_material(&mut lib, &mat_id, &names);
         if gone == 0 && listed.is_empty() {
             continue;
         }
@@ -680,7 +681,7 @@ fn delete_material(dir: &Path, id: &str, if_match: Option<&str>) -> ApiResult {
     let mut rows = 0usize;
     let mut dbs = Vec::new();
     for (name, lib, gone, listed) in &plan {
-        if let Err(e) = store::save(&dir.join(name), lib) {
+        if let Err(e) = store::save_edited(&dir.join(name), lib) {
             let n = touched.len();
             let before = if n == 0 {
                 String::new()

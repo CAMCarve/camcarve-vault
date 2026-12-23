@@ -417,7 +417,7 @@ fn other_web_pages_cannot_use_the_api() {
     let port = start(dir.clone());
     let (status, _) = req(port, "POST", "/api/new", Some(r#"{"name":"shop","starter":true}"#));
     assert_eq!(status, 200);
-    let victim = r#"{"id":"1-4-in-end-mill"}"#;
+    let victim = r#"{"id":"1/4 in end mill"}"#;
 
     // What a cross-site form or no-cors fetch can send without a preflight: text/plain.
     let (status, _, body) =
@@ -437,7 +437,7 @@ fn other_web_pages_cannot_use_the_api() {
     assert_eq!(status, 403, "no Host at all");
     let (status, _, _) = raw(port, &format!("GET /api/db/shop HTTP/1.1\r\nHost: localhost:{}\r\nConnection: close\r\n\r\n", port.wrapping_add(1)));
     assert_eq!(status, 403, "another port's page");
-    assert!(has_tool(port, "1-4-in-end-mill"), "nothing was deleted");
+    assert!(has_tool(port, "1/4 in end mill"), "nothing was deleted");
 
     // The page's own requests still work, by either name.
     for host in [format!("127.0.0.1:{port}"), format!("localhost:{port}")] {
@@ -487,7 +487,7 @@ fn a_stale_page_cannot_overwrite_a_newer_file() {
 
     // Someone else (the CLI, another tab) writes the file meanwhile; the old version is refused.
     let before = std::fs::read_to_string(dir.join("shop.json")).expect("read");
-    let (status, _, body) = post(port, "/api/db/shop/delete", &format!("{json}If-Match: {tag}\r\n"), r#"{"id":"1-4-in-end-mill"}"#);
+    let (status, _, body) = post(port, "/api/db/shop/delete", &format!("{json}If-Match: {tag}\r\n"), r#"{"id":"1/4 in end mill"}"#);
     assert_eq!(status, 409, "{body}");
     assert!(body.contains("changed"), "{body}");
     assert_eq!(std::fs::read_to_string(dir.join("shop.json")).expect("read"), before, "nothing written");
@@ -538,10 +538,10 @@ fn the_page_saves_a_laser_without_losing_its_laser() {
         "replace_cutting": true,
         "numbers": [{"machine": "Generic GRBL router", "number": 90}], "replace_numbers": true,
     });
-    let (status, reply) = req(port, "PUT", "/api/db/shop/tool", Some(&format!(r#"{{"id":"xtool-d1-pro-10-w-laser","spec":{spec}}}"#)));
+    let (status, reply) = req(port, "PUT", "/api/db/shop/tool", Some(&format!(r#"{{"id":"xTool D1 Pro 10 W laser","spec":{spec}}}"#)));
     assert_eq!(status, 200, "{reply}");
     let lib = get_json(port, "/api/db/shop");
-    let t = find_tool(&lib, "xtool-d1-pro-10-w-laser");
+    let t = find_tool(&lib, "xTool D1 Pro 10 W laser");
     assert_eq!(t["geometry"]["kind"], "laser", "the kind survived: {t}");
     assert_eq!(t["numbers"], serde_json::json!([{"machine": "Generic GRBL router", "number": 90}]));
     for (i, passes) in [(0, 2), (1, 3), (2, 3)] {
@@ -556,14 +556,14 @@ fn the_page_saves_a_laser_without_losing_its_laser() {
         port,
         "PUT",
         "/api/db/shop/tool",
-        Some(r#"{"id":"xtool-d1-pro-10-w-laser","spec":{"numbers":[{"machine":"xTool D1 Pro","number":91}],"replace_numbers":true}}"#),
+        Some(r#"{"id":"xTool D1 Pro 10 W laser","spec":{"numbers":[{"machine":"xTool D1 Pro","number":91}],"replace_numbers":true}}"#),
     );
     assert_eq!(status, 200, "{reply}");
     let (status, reply) = req(
         port,
         "PUT",
         "/api/db/shop/tool",
-        Some(r#"{"id":"xtool-d1-pro-10-w-laser","spec":{"numbers":[{"machine":"xTool D1 Pro","number":10000}],"replace_numbers":true}}"#),
+        Some(r#"{"id":"xTool D1 Pro 10 W laser","spec":{"numbers":[{"machine":"xTool D1 Pro","number":10000}],"replace_numbers":true}}"#),
     );
     assert_eq!(status, 400);
     assert!(reply.contains("1 to 9999"), "{reply}");
@@ -665,7 +665,7 @@ fn a_laser_row_left_without_a_speed_is_refused_over_http() {
 
     // An edit of the seeded laser: a row given without its speed.
     let edit = serde_json::json!({
-        "id": "xtool-d1-pro-10-w-laser",
+        "id": "xTool D1 Pro 10 W laser",
         "spec": { "cutting": [{ "material": "MDF", "power_pct": 50.0, "passes": 1 }], "replace_cutting": true },
     });
     let (status, body) = req(port, "PUT", "/api/db/shop/tool", Some(&edit.to_string()));
@@ -674,7 +674,7 @@ fn a_laser_row_left_without_a_speed_is_refused_over_http() {
 
     // Neither touched the database: the laser still holds its own rows, and nothing was added.
     let lib = get_json(port, "/api/db/shop");
-    let t = find_tool(&lib, "xtool-d1-pro-10-w-laser");
+    let t = find_tool(&lib, "xTool D1 Pro 10 W laser");
     assert_eq!(t["cutting"].as_array().expect("rows").len(), 3);
     assert!(!lib.to_string().contains("noseed"), "the refused add left nothing");
 
@@ -874,10 +874,10 @@ fn the_page_switches_a_laser_to_a_cutter_without_losing_its_rows() {
         ],
         "replace_cutting": true,
     });
-    let (status, reply) = req(port, "PUT", "/api/db/shop/tool", Some(&format!(r#"{{"id":"xtool-d1-pro-10-w-laser","spec":{spec}}}"#)));
+    let (status, reply) = req(port, "PUT", "/api/db/shop/tool", Some(&format!(r#"{{"id":"xTool D1 Pro 10 W laser","spec":{spec}}}"#)));
     assert_eq!(status, 200, "{reply}");
     let lib = get_json(port, "/api/db/shop");
-    let t = find_tool(&lib, "xtool-d1-pro-10-w-laser");
+    let t = find_tool(&lib, "xTool D1 Pro 10 W laser");
     assert_eq!(t["geometry"]["kind"], "end_mill");
     assert_eq!(t["cutting"][0]["power_pct"], 100.0, "the laser fields rode through");
     assert_eq!(t["cutting"][0]["passes"], 2);
@@ -1104,7 +1104,7 @@ fn the_shared_files_above_solidcrafts_tool_libraries_are_used() {
     assert_eq!(get_json(port, "/api/machines")["machines"].as_array().expect("array").len(), 2);
 
     assert_eq!(req(port, "POST", "/api/new", Some(r#"{"name": "Shop", "starter": true}"#)).0, 200);
-    let uses = get_json(port, "/api/materials/uses/mdf");
+    let uses = get_json(port, &format!("/api/materials/uses/{}", camcarve_vault::materials::starter_materials().find("MDF").expect("MDF").id));
     let rows = uses["rows"].as_array().expect("rows");
     assert_eq!(rows.len(), 14);
     assert_eq!((&rows[0]["db"], &rows[0]["cutting"]["material"]), (&"Shop.json".into(), &"MDF".into()));
@@ -1122,6 +1122,11 @@ fn get_tagged(port: u16, path: &str) -> (serde_json::Value, String) {
     let (_, head, body) = raw(port, &format!("GET {path} HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\n\r\n"));
     let tag = head.lines().find_map(|l| l.strip_prefix("ETag: ")).expect("etag").to_string();
     (serde_json::from_str(&body).expect("json"), tag)
+}
+
+/// The starter router's id.
+fn router_id() -> String {
+    camcarve_vault::machines::starter_machines().find("Generic GRBL router").expect("the router").id.clone()
 }
 
 /// A folder with SolidCraft's machines, and Carvepath's old starter tools, all on "My router".
@@ -1142,15 +1147,15 @@ fn a_machine_name_that_finds_none_is_reported_and_linked() {
     assert_eq!(lost["name"], "My router");
     let (entries, tools) = (lost["entries"].as_u64().expect("entries"), lost["tools"].as_array().expect("tools").len());
 
-    let (status, body) = req(port, "POST", "/api/machines/link", Some(r#"{"name": "my router", "id": "generic-grbl-router"}"#));
+    let (status, body) = req(port, "POST", "/api/machines/link", Some(&format!(r#"{{"name": "my router", "id": "{}"}}"#, router_id())));
     assert_eq!(status, 200, "{body}");
     assert_eq!(serde_json::from_str::<serde_json::Value>(&body).expect("json")["entries"], entries);
     let uses = get_json(port, "/api/machines/uses");
     assert_eq!(uses["unknown"], serde_json::json!([]));
-    assert_eq!(uses["machines"]["generic-grbl-router"].as_array().expect("tools").len(), tools);
+    assert_eq!(uses["machines"][router_id()].as_array().expect("tools").len(), tools);
     let lib = get_json(port, "/api/db/shop");
     assert!(!lib.to_string().contains("My router"), "the name list follows too");
-    assert_eq!(lib["groups"][0]["tools"][0]["numbers"][0]["machine_id"], "generic-grbl-router");
+    assert_eq!(lib["groups"][0]["tools"][0]["numbers"][0]["machine_id"], router_id());
     let _ = std::fs::remove_dir_all(dir);
 }
 
@@ -1173,7 +1178,7 @@ fn linking_a_name_onto_data_that_is_there_is_refused() {
     lib["groups"][0]["tools"][0]["cutting"].as_array_mut().expect("rows").push(row);
     for (text, message) in [(two_numbers, "already has a number"), (shared_number, "would both be"), (lib.to_string(), "already has cutting data")] {
         std::fs::write(dir.join("shop.json"), &text).expect("write");
-        let (status, body) = req(port, "POST", "/api/machines/link", Some(r#"{"name": "My router", "id": "generic-grbl-router"}"#));
+        let (status, body) = req(port, "POST", "/api/machines/link", Some(&format!(r#"{{"name": "My router", "id": "{}"}}"#, router_id())));
         assert!(status == 400 && body.contains(message), "{status} {body}");
         assert_eq!(std::fs::read_to_string(dir.join("shop.json")).expect("read"), text);
     }

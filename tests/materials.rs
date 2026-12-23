@@ -43,10 +43,11 @@ fn every_material_the_starter_tools_cut_is_in_the_database() {
 #[test]
 fn a_material_is_found_by_any_of_its_names_in_any_case() {
     let db = starter_materials();
-    for (key, id) in
-        [("acrylic", "cast-acrylic"), (" PLEXIGLASS ", "cast-acrylic"), ("Aluminum", "aluminium"), ("mdf", "mdf"), ("cast-acrylic", "cast-acrylic")]
+    let acrylic = db.find("Cast acrylic").expect("a starter").id.clone();
+    for (key, name) in
+        [("acrylic", "Cast acrylic"), (" PLEXIGLASS ", "Cast acrylic"), ("Aluminum", "Aluminium"), ("mdf", "MDF"), (&acrylic, "Cast acrylic")]
     {
-        assert_eq!(db.find(key).map(|m| m.id.as_str()), Some(id), "{key}");
+        assert_eq!(db.find(key).map(|m| m.name.as_str()), Some(name), "{key}");
     }
     assert!(db.find("Unobtainium").is_none());
 }
@@ -90,8 +91,8 @@ fn a_broken_database_is_refused_with_the_reason() {
         Materials::parse(&db.to_text().expect("text")).unwrap_err()
     };
     assert!(refused(&|d| d.materials[0].name = "plexiglass".into()).contains("used twice"));
-    assert!(refused(&|d| d.materials[1].id = "softwood".into()).contains("share the id"));
-    assert!(refused(&|d| d.materials[0].cuts_like = Some("softwood".into())).contains("like itself"));
+    assert!(refused(&|d| d.materials[1].id = d.materials[0].id.clone()).contains("share the id"));
+    assert!(refused(&|d| d.materials[0].cuts_like = Some(d.materials[0].id.clone())).contains("like itself"));
     assert!(refused(&|d| d.materials[0].cuts_like = Some("gone".into())).contains("doesn't have"));
     assert!(refused(&|d| d.materials[0].thicknesses = vec![0.0]).contains("thickness"));
     assert!(refused(&|d| d.materials[0].thicknesses = vec![1001.0]).contains("at most 1000"));
@@ -120,15 +121,18 @@ fn the_database_keeps_at_most_a_thousand_materials() {
 #[test]
 fn removing_a_material_unlinks_the_ones_that_cut_like_it() {
     let mut db = starter_materials();
-    assert_eq!(db.remove("cast-acrylic"), ["Extruded acrylic", "HDPE", "Polycarbonate", "PVC foam board", "Solid surface"]);
+    let acrylic = db.find("Cast acrylic").expect("a starter").id.clone();
+    assert_eq!(db.remove(&acrylic), ["Extruded acrylic", "HDPE", "Polycarbonate", "PVC foam board", "Solid surface"]);
     db.check().expect("check");
 }
 
 #[test]
 fn restoring_adds_only_what_is_missing_and_changes_nothing_else() {
     let mut db = starter_materials();
-    db.remove("brass");
-    db.remove("mdf");
+    let id = |db: &Materials, name: &str| db.find(name).expect("a starter").id.clone();
+    let (brass, mdf) = (id(&db, "Brass"), id(&db, "MDF"));
+    db.remove(&brass);
+    db.remove(&mdf);
     db.materials[0].notes = "mine".into();
     db.materials.push(Material { id: "shop-mdf".into(), name: "mdf".into(), ..Material::default() });
     let (added, skipped) = db.restore_starters();
@@ -137,16 +141,17 @@ fn restoring_adds_only_what_is_missing_and_changes_nothing_else() {
     assert_eq!(db.materials[0].notes, "mine");
     // The materials that cut like the skipped starter name none now, and the database still checks.
     db.check().expect("check");
-    assert!(db.materials.iter().all(|m| m.cuts_like.as_deref() != Some("mdf")));
+    assert!(db.materials.iter().all(|m| m.cuts_like.as_deref() != Some(mdf.as_str())));
     assert_eq!(db.restore_starters().0, Vec::<String>::new());
 }
 
 #[test]
 fn unknown_fields_survive_a_save() {
     // A newer SolidCraft might add fields at any level without bumping the format version.
+    let first = format!("\"id\": \"{}\",", starter_materials().materials[0].id);
     let text = SOLIDCRAFT_STARTER.replacen("\"version\": 1,", "\"version\": 1, \"database_note\": \"keep me\",", 1).replacen(
-        "\"id\": \"softwood\",",
-        "\"id\": \"softwood\", \"supplier\": \"Acme\",",
+        &first,
+        &format!("{first} \"supplier\": \"Acme\","),
         1,
     );
     let db = Materials::parse(&text).expect("parse");
@@ -188,9 +193,15 @@ fn lib_with_rows(rows: &str, numbers: &str, materials: &str) -> camcarve_vault::
 }
 
 fn mdf_board() -> Materials {
-    // The starter's MDF, renamed in SolidCraft: its id stays "mdf".
+    // The starter's MDF, renamed in SolidCraft: its id stays. The id is "mdf" here, so the rows
+    // below can name it.
     let mut db = starter_materials();
-    let mdf = db.materials.iter_mut().find(|m| m.id == "mdf").expect("the starter has MDF");
+    let id = db.find("MDF").expect("the starter has MDF").id.clone();
+    for m in db.materials.iter_mut().filter(|m| m.cuts_like.as_ref() == Some(&id)) {
+        m.cuts_like = Some("mdf".into());
+    }
+    let mdf = db.materials.iter_mut().find(|m| m.id == id).expect("the starter has MDF");
+    mdf.id = "mdf".into();
     mdf.name = "MDF board".into();
     db
 }
@@ -265,7 +276,7 @@ fn a_save_links_rows_and_numbers_by_id_and_brings_renamed_labels_up_to_date() {
         ("shop router", Some("shop-router")),
         "found by its name in any case; the label stays as written"
     );
-    assert_eq!(b.material_id.as_deref(), Some("softwood-plywood"), "linked by its name");
+    assert_eq!(b.material_id.as_deref(), db.find("Softwood plywood").map(|m| m.id.as_str()), "linked by its name");
     assert_eq!(b.machine_id, None, "no such machine: left going by its name");
     assert_eq!(t.numbers[0].machine_id.as_deref(), Some("cnc-2"));
     assert_eq!(lib.materials, vec!["MDF board".to_string(), "Plywood".to_string()], "the name list follows the rename");

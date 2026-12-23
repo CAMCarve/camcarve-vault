@@ -10,7 +10,7 @@ static COUNTER: AtomicU32 = AtomicU32::new(0);
 
 fn temp_dir(tag: &str) -> PathBuf {
     let n = COUNTER.fetch_add(1, Ordering::Relaxed);
-    let dir = std::env::temp_dir().join(format!("tooldb-srv-{}-{tag}-{n}", std::process::id()));
+    let dir = std::env::temp_dir().join(format!("vault-srv-{}-{tag}-{n}", std::process::id()));
     std::fs::create_dir_all(&dir).expect("temp dir");
     dir
 }
@@ -19,7 +19,7 @@ fn temp_dir(tag: &str) -> PathBuf {
 fn start(dir: PathBuf) -> u16 {
     let listener = TcpListener::bind("127.0.0.1:0").expect("bind");
     let port = listener.local_addr().expect("addr").port();
-    std::thread::spawn(move || tooldb::server::serve(listener, dir));
+    std::thread::spawn(move || camcarve_vault::server::serve(listener, dir));
     port
 }
 
@@ -222,7 +222,7 @@ fn the_ui_page_and_path_traps() {
     // The app itself.
     let (status, body) = req(port, "GET", "/", None);
     assert_eq!(status, 200);
-    assert!(body.contains("<title>tooldb"), "serves the UI");
+    assert!(body.contains("<title>CAMCarve Vault"), "serves the UI");
 
     // Path escapes and junk names are refused, not followed.
     let (status, body) = req(port, "GET", "/api/db/..", None);
@@ -569,7 +569,7 @@ fn the_page_saves_a_laser_without_losing_its_laser() {
 fn the_page_offers_every_kind() {
     let html = include_str!("../ui/index.html");
     let kinds = html.split("const KINDS = [").nth(1).and_then(|s| s.split_once("];").map(|(k, _)| k)).expect("the KINDS list");
-    for k in tooldb::db::ToolKind::ALL {
+    for k in camcarve_vault::db::ToolKind::ALL {
         assert!(kinds.contains(&format!("\"{}\"", k.word())), "the page does not offer {}", k.word());
     }
 }

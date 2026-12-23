@@ -6,7 +6,7 @@
 //! row with an id is that material's or machine's whatever either is called now; a row without
 //! one (older files, Carvepath's) goes by its name. Carvepath reads the names alone.
 //!
-//! When tooldb saves an edited database it does what SolidCraft does on its next write:
+//! When the Vault saves an edited database it does what SolidCraft does on its next write:
 //!
 //! - a row or number without an id gets one when its name finds exactly one record;
 //! - a row or number whose id finds its record, and whose name is none of that record's names,

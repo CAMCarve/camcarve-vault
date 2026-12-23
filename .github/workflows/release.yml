@@ -1,6 +1,6 @@
 name: Release
 
-# Push a tag vX.Y.Z to release tooldb: the tests run on Linux, macOS and Windows, then the CLI
+# Push a tag vX.Y.Z to release CAMCarve Vault: the tests run on Linux, macOS and Windows, then the CLI
 # and the web UI are built for each, plus the CLI as a WASI component, and all of it is
 # published as a release of this repository with a SHA256SUMS file.
 #
@@ -100,7 +100,7 @@ jobs:
         run: |
           if [ "$TARGET" = wasm32-wasip2 ]; then
             # The web UI needs sockets, so the component is the CLI alone.
-            cargo build --release --locked --target "$TARGET" --bin tooldb
+            cargo build --release --locked --target "$TARGET" --bin camcarve-vault
           else
             cargo build --release --locked --target "$TARGET"
           fi
@@ -110,29 +110,29 @@ jobs:
           mkdir -p out
           bin="target/$TARGET/release"
           if [ "$TARGET" = wasm32-wasip2 ]; then
-            cp "$bin/tooldb.wasm" "out/tooldb-$VERSION.wasm"
+            cp "$bin/camcarve-vault.wasm" "out/camcarve-vault-$VERSION.wasm"
             exit 0
           fi
-          name="tooldb-$VERSION-$TARGET"
+          name="camcarve-vault-$VERSION-$TARGET"
           mkdir "$name"
           cp README.md LICENSE NOTICE CHANGELOG.md "$name/"
           if [ "$TARGET" = x86_64-pc-windows-msvc ]; then
-            cp "$bin/tooldb.exe" "$bin/tooldb-ui.exe" "$name/"
+            cp "$bin/camcarve-vault.exe" "$bin/camcarve-vault-ui.exe" "$name/"
             7z a -tzip "out/$name.zip" "$name" > /dev/null
           else
-            cp "$bin/tooldb" "$bin/tooldb-ui" "$name/"
+            cp "$bin/camcarve-vault" "$bin/camcarve-vault-ui" "$name/"
             tar czf "out/$name.tar.gz" "$name"
           fi
 
       - name: Check the build runs
         if: matrix.target != 'wasm32-wasip2' && matrix.target != 'x86_64-apple-darwin'
         run: |
-          "target/$TARGET/release/tooldb" init smoke.json
-          "target/$TARGET/release/tooldb" check smoke.json
+          "target/$TARGET/release/camcarve-vault" init smoke.json
+          "target/$TARGET/release/camcarve-vault" check smoke.json
 
       - uses: actions/upload-artifact@v7
         with:
-          name: tooldb-${{ matrix.target }}
+          name: camcarve-vault-${{ matrix.target }}
           path: out/*
 
   release:
@@ -154,5 +154,5 @@ jobs:
           mv notes.md ../notes.md
           sha256sum * > SHA256SUMS
           gh release create "$GITHUB_REF_NAME" * \
-            --repo "$GITHUB_REPOSITORY" --title "tooldb $VERSION" \
+            --repo "$GITHUB_REPOSITORY" --title "CAMCarve Vault $VERSION" \
             --notes-file ../notes.md --verify-tag

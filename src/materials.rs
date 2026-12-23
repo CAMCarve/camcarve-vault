@@ -79,7 +79,7 @@ pub struct Material {
     /// The id of the material whose cutting data serves when a tool has none for this one.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub cuts_like: Option<String>,
-    /// Fields this version of tooldb doesn't know (written by a newer SolidCraft), kept as they
+    /// Fields this version of the Vault doesn't know (written by a newer SolidCraft), kept as they
     /// were so a save here never drops them.
     #[serde(flatten)]
     pub extra: Extra,
@@ -108,7 +108,7 @@ pub fn folded(name: &str) -> String {
 pub struct Materials {
     pub version: u32,
     pub materials: Vec<Material>,
-    /// Fields this version of tooldb doesn't know (written by a newer SolidCraft), kept as they
+    /// Fields this version of the Vault doesn't know (written by a newer SolidCraft), kept as they
     /// were so a save here never drops them.
     #[serde(flatten)]
     pub extra: Extra,
@@ -121,7 +121,7 @@ impl Default for Materials {
 }
 
 impl Materials {
-    /// Read and check a database file; the version is normalized to what tooldb writes. A file
+    /// Read and check a database file; the version is normalized to what the Vault writes. A file
     /// from a newer format version is refused, not mangled. Unlike a tool database, an empty file
     /// is a broken one, not an empty database: a database with no materials is made, never read.
     pub fn parse(text: &str) -> Result<Materials, String> {

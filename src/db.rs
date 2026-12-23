@@ -148,7 +148,7 @@ pub struct Cutting {
     /// Laser: air assist on.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub air_assist: bool,
-    /// Fields this version of tooldb doesn't know (written by a newer Carvepath), kept as they
+    /// Fields this version of the Vault doesn't know (written by a newer Carvepath), kept as they
     /// were so a save here never drops them.
     #[serde(flatten)]
     pub extra: Extra,
@@ -213,7 +213,7 @@ pub struct Number {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub machine_id: Option<String>,
     pub number: u32,
-    /// Fields this version of tooldb doesn't know (written by a newer Carvepath), kept as they
+    /// Fields this version of the Vault doesn't know (written by a newer Carvepath), kept as they
     /// were so a save here never drops them.
     #[serde(flatten)]
     pub extra: Extra,
@@ -243,7 +243,7 @@ pub struct Geometry {
     pub flutes: u32,
     /// Cutting length, mm (0: not known).
     pub flute_length: f64,
-    /// Fields this version of tooldb doesn't know (written by a newer Carvepath), kept as they
+    /// Fields this version of the Vault doesn't know (written by a newer Carvepath), kept as they
     /// were so a save here never drops them.
     #[serde(flatten)]
     pub extra: Extra,
@@ -328,7 +328,7 @@ pub struct LibTool {
     /// worked out from the name, so a "1/4 in" tool reads as inches.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub units: Option<Units>,
-    /// Fields this version of tooldb doesn't know (written by a newer Carvepath), kept as they
+    /// Fields this version of the Vault doesn't know (written by a newer Carvepath), kept as they
     /// were so a save here never drops them.
     #[serde(flatten)]
     pub extra: Extra,
@@ -382,7 +382,7 @@ impl LibTool {
 pub struct Group {
     pub name: String,
     pub tools: Vec<LibTool>,
-    /// Fields this version of tooldb doesn't know (written by a newer Carvepath), kept as they
+    /// Fields this version of the Vault doesn't know (written by a newer Carvepath), kept as they
     /// were so a save here never drops them.
     #[serde(flatten)]
     pub extra: Extra,
@@ -395,7 +395,7 @@ pub struct Library {
     pub materials: Vec<String>,
     pub machines: Vec<String>,
     pub groups: Vec<Group>,
-    /// Fields this version of tooldb doesn't know (written by a newer Carvepath), kept as they
+    /// Fields this version of the Vault doesn't know (written by a newer Carvepath), kept as they
     /// were so a save here never drops them.
     #[serde(flatten)]
     pub extra: Extra,
@@ -562,7 +562,7 @@ impl Library {
 
     /// Everything questionable that `check` lets through, because Carvepath itself accepts it:
     /// shapes no cutter has, cutting data that can't cut, two tools under one name, and two
-    /// tools under one number on a machine. `tooldb check` reports these; tooldb refuses to
+    /// tools under one number on a machine. `camcarve-vault check` reports these; the Vault refuses to
     /// make any of them, but leaves existing ones for the user to fix.
     pub fn warnings(&self) -> Vec<String> {
         let mut out = Vec::new();

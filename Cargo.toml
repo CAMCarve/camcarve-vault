@@ -1,9 +1,9 @@
 [package]
-name = "tooldb"
+name = "camcarve-vault"
 version = "0.2.0"
 edition = "2021"
 rust-version = "1.100"
-description = "Standalone manager for Carvepath tool database files (the JSON library the Carvepath SolidCraft plugins keep)"
+description = "CAMCarve Vault: the standalone manager for Carvepath tool databases and the material database SolidCraft keeps beside them"
 license = "Apache-2.0"
 
 [dependencies]

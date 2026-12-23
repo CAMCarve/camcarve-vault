@@ -1,7 +1,7 @@
 -- A made-up Vectric tool database (.vtdb) for tests/vectric.rs, in Vectric's schema (version 12
--- tables, the ones tooldb reads). Rebuild with:
+-- tables, the ones the Vault reads). Rebuild with:
 --   rm -f tests/data/vectric-sample.vtdb && sqlite3 tests/data/vectric-sample.vtdb < tests/data/vectric-sample.sql
--- It exercises: every tool type tooldb maps or skips, inch and mm tools, feed-rate codes, name
+-- It exercises: every tool type the Vault maps or skips, inch and mm tools, feed-rate codes, name
 -- templates, a stepover-less row, an incomplete row, a duplicate name, a note long enough for
 -- overflow pages, a table spanning several pages (materials), and rows written before ALTER TABLE
 -- added a column (length_units, tool_number), which SQLite stores short.

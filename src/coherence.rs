@@ -4,7 +4,7 @@
 //! material database answers names. SolidCraft's export looks each job's material up in the
 //! database — the material's own names first, then the names of the material it cuts like, then
 //! a row whose material is empty — and refuses a job a tool holds no cutting data for. A folder
-//! tooldb is asked to keep coherent is a folder where those lookups find what they need.
+//! the Vault is asked to keep coherent is a folder where those lookups find what they need.
 //!
 //! The report answers four questions about a folder (every tool database in it against its
 //! `materials.json`):

@@ -1,6 +1,6 @@
 //! Vectric tool databases (.vtdb, VCarve and Aspire 11 and later) read into a Carvepath library.
 //!
-//! A .vtdb is an SQLite file (read with `crate::sqlite`). Its tables, as far as tooldb uses them:
+//! A .vtdb is an SQLite file (read with `crate::sqlite`). Its tables, as far as the Vault uses them:
 //! - `tool_tree_entry`: the folder tree. Folders have no geometry; a tool's entry points at its
 //!   `tool_geometry` and may carry its own name and notes.
 //! - `tool_geometry`: the cutter. `units` 0 is mm, 1 inches. `tool_type`: 0 ball nose, 1 end
@@ -15,7 +15,7 @@
 //!
 //! Carvepath keeps millimetres and mm/min, and a stepover as a fraction of the diameter (a
 //! tapered ball nose's: of its ball tip), so everything is converted. Form tools, diamond drags and
-//! types tooldb doesn't know are left out and reported, as are cutting rows missing a feed, speed or
+//! types the Vault doesn't know are left out and reported, as are cutting rows missing a feed, speed or
 //! pass depth.
 
 use std::collections::{BTreeMap, HashMap};
@@ -333,7 +333,7 @@ fn make_tool(t: &Table, g: &[Value], entry_name: &str, entry_notes: &str) -> Res
         6 => (ToolKind::Drill, if angle > 0.0 { angle } else { 118.0 }),
         8 => return Err(format!("{name}: a form tool")),
         9 => return Err(format!("{name}: a diamond drag")),
-        k => return Err(format!("{name}: Vectric tool type {k}, which tooldb doesn't know")),
+        k => return Err(format!("{name}: Vectric tool type {k}, which the Vault doesn't know")),
     };
     let flutes = t.get(g, "num_flutes").as_i64().filter(|f| *f > 0).unwrap_or(if kind_code == 4 { 1 } else { 2 });
     let geometry = Geometry {

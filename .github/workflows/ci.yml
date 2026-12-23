@@ -32,8 +32,8 @@ jobs:
       - name: Check the build runs
         run: |
           cargo build --release --locked
-          target/release/tooldb init smoke.json
-          target/release/tooldb check smoke.json
+          target/release/camcarve-vault init smoke.json
+          target/release/camcarve-vault check smoke.json
 
   wasm:
     name: WASI component
@@ -45,4 +45,4 @@ jobs:
           targets: wasm32-wasip2
       - uses: Swatinem/rust-cache@v2
       # The web UI needs sockets, so the component is the CLI alone.
-      - run: cargo build --release --locked --target wasm32-wasip2 --bin tooldb
+      - run: cargo build --release --locked --target wasm32-wasip2 --bin camcarve-vault

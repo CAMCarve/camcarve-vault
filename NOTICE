@@ -1,4 +1,4 @@
-tooldb
+CAMCarve Vault
 Copyright 2026 CAMCarve
 
 Licensed under the Apache License, Version 2.0 (see LICENSE).
@@ -8,6 +8,6 @@ packaging/plugin/icons/tool-database.svg of https://github.com/CAMCarve/Carvepat
 copyright 2026 CAMCarve, used under the Apache License 2.0. Only its viewBox window
 was widened, so the whole of the original artwork shows; every path is unchanged.
 
-tooldb deliberately mirrors the checks of Carvepath's engine, so that the two tools
+CAMCarve Vault deliberately mirrors the checks of Carvepath's engine, so that the two tools
 refuse the same files for the same reasons, and duplicates its knowledge of the file
-format on purpose. Carvepath is not part of tooldb and does not endorse it.
+format on purpose. Carvepath is not part of CAMCarve Vault and does not endorse it.

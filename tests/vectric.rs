@@ -1,9 +1,9 @@
 //! Vectric .vtdb import, against a made-up database built by `tests/data/vectric-sample.sql`.
 
-use tooldb::db::{Library, ToolKind, Units};
-use tooldb::ops;
-use tooldb::sqlite::Db;
-use tooldb::vectric;
+use camcarve_vault::db::{Library, ToolKind, Units};
+use camcarve_vault::ops;
+use camcarve_vault::sqlite::Db;
+use camcarve_vault::vectric;
 
 const VTDB: &[u8] = include_bytes!("data/vectric-sample.vtdb");
 

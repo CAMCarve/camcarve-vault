@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>tooldb — Carvepath tool libraries</title>
+<title>CAMCarve Vault — Tools, machines and materials</title>
 <link rel="icon" type="image/svg+xml" href="/logo.svg">
 <style>
 :root {
@@ -163,8 +163,8 @@ dialog label.check { flex-direction: row; align-items: center; gap: 8px; }
 <div id="app">
   <aside id="sidebar">
     <div class="brand">
-      <img src="/logo.svg" alt="Carvepath tool database logo">
-      <div class="word">tooldb<span>Carvepath tool libraries</span></div>
+      <img src="/logo.svg" alt="CAMCarve Vault logo">
+      <div class="word">CAMCarve Vault<span>Tools, machines and materials</span></div>
       <button id="btnSetup" class="icon gear" title="Setup" aria-haspopup="menu" aria-expanded="false">⚙</button>
     </div>
     <input id="search" type="search" placeholder="Search tools…" autocomplete="off">
@@ -429,7 +429,7 @@ function renderTopbar() {
   $("#dbSub").textContent = sub;
   $("#btnRenameDb").hidden = !dbName || renaming;
   $("#btnCloseDb").disabled = !dbName;
-  document.title = dbName ? `${baseName(dbName)} — tooldb` : "tooldb — Carvepath tool libraries";
+  document.title = dbName ? `${baseName(dbName)} — CAMCarve Vault` : "CAMCarve Vault — Tools, machines and materials";
 }
 
 // ------------------------------------------------------------- tool list ----

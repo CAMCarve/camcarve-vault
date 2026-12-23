@@ -1,12 +1,18 @@
 # Changelog
 
-tooldb manages Carvepath tool database files. Each release's notes are its section here: the
+CAMCarve Vault (tooldb up to 0.2.0) manages Carvepath tool databases and the material database
+beside them. Each release's notes are its section here: the
 release workflow refuses a tag `vX.Y.Z` without a `## X.Y.Z` section.
 
 ## Unreleased
 
+- tooldb is now **CAMCarve Vault**, since it manages more than tools (#21). The command is
+  `camcarve-vault` and the web UI's is `camcarve-vault-ui`; the wasm component and the release
+  archives are named the same way. Scripts that call `tooldb` or `tooldb-ui` must call the new
+  names. No file changes: `carvepath-tools.json`, `materials.json` and the starter set are as they
+  were.
 - Cutting rows and tool numbers link to their material and machine by id, as SolidCraft now writes
-  them (`material_id`, `machine_id`; #17). The coherence report, `tooldb check` and a material's
+  them (`material_id`, `machine_id`; #17). The coherence report, `camcarve-vault check` and a material's
   removal count a row with an id as that material's whatever its name, so a material renamed in
   SolidCraft no longer turns its rows into orphans. Saving an edited database links rows and
   numbers by name to the folder's `materials.json` and `machines.json` (or the data folder's, for

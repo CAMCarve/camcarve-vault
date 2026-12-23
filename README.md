@@ -58,8 +58,9 @@ In the browser:
   any other joins the folder under a fresh name — an import never overwrites a library. It also
   takes a Vectric `.vtdb` (see [Vectric tool databases](#vectric-tool-databases)), converted into
   a new database named after it;
-- add, edit, duplicate, and delete tools — geometry, cutting rows (a laser's power, passes and air
-  assist among them), tool numbers, group, notes, and display units. **Groups…** adds empty groups
+- add, edit, duplicate, and delete tools — geometry, the machines a tool is on with its number and
+  cutting data for each (a laser's power, passes and air assist among them), group, notes, and
+  display units. Machines and materials are picked from the folder's libraries, when it has them. **Groups…** adds empty groups
   or removes one, whose tools move to "Ungrouped"; **Material list…** is the database's own list,
   which Carvepath offers;
 - **Materials** is the folder's `materials.json` (see [Materials](#materials)), with the cutting data

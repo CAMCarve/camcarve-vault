@@ -866,3 +866,77 @@ fn an_import_keeps_a_number_above_the_old_cap() {
         .expect("the imported laser");
     assert_eq!(laser["numbers"], serde_json::json!([{ "machine": "My router", "number": 90 }]));
 }
+
+#[test]
+fn machine_commands_end_to_end() {
+    let t = Temp::new("machines");
+    let (ok, out, err) = t.run(&["machine", "add", "--name", "Shop", "--travel-x", "810", "--home", "0,-5,20", "--units", "in"]);
+    assert!(ok, "{err}");
+    assert!(out.contains("2 starter machines"), "{out}");
+    let db: serde_json::Value = serde_json::from_str(&t.read("machines.json")).expect("json");
+    let shop = &db["machines"][2];
+    assert_eq!((&shop["name"], &shop["spindle"], &shop["laser"]), (&"Shop".into(), &true.into(), &false.into()));
+    assert_eq!((&shop["travel_x"], &shop["home_y"], &shop["units"]), (&810.0.into(), &(-5.0).into(), &"inch".into()));
+
+    let (ok, _, err) = t.run(&["machine", "edit", "shop", "--travel-x", "none", "--controller", "marlin"]);
+    assert!(ok, "{err}");
+    assert!(!t.read("machines.json").contains("travel_x"));
+    // Refused changes and typing mistakes leave the file alone.
+    let before = t.read("machines.json");
+    for args in [
+        &["machine", "edit", "shop", "--tool-change", "m6"][..],
+        &["machine", "edit", "shop", "--spindle", "no"],
+        &["machine", "edit", "shop", "--home", "0,0"],
+        &["machine", "edit", "shop", "--name", " "],
+        &["machine", "edit", "shop", "--travle-x", "3"],
+        &["machine", "add", "--name", "SHOP"],
+        &["machine", "delete", "nothing"],
+    ] {
+        assert!(!t.run(args).0, "{args:?}");
+    }
+    assert_eq!(t.read("machines.json"), before);
+    let (ok, out, err) = t.run(&["machine", "list"]);
+    assert!(ok, "{err}");
+    assert!(out.contains("xTool D1 Pro") && out.contains("Marlin"), "{out}");
+    assert!(!err.contains("machines.json"), "the library is no broken tool database: {err}");
+}
+
+#[test]
+fn a_machines_file_that_cannot_be_read_is_never_written_over() {
+    let t = Temp::new("machinesbroken");
+    for text in ["not json", r#"{"version": 99, "machines": []}"#] {
+        std::fs::write(t.0.join("machines.json"), text).expect("write");
+        for args in [&["machine", "restore-starters"][..], &["machine", "add", "--name", "Shop"], &["machine", "delete", "Shop"]] {
+            let (ok, _, err) = t.run(args);
+            assert!(!ok && err.contains("machines.json"), "{args:?}: {err}");
+        }
+        assert_eq!(t.read("machines.json"), text);
+    }
+}
+
+/// SolidCraft's data folder: machines.json, with the tool databases in a folder below it.
+#[test]
+fn renaming_a_machine_keeps_its_tools_and_deleting_it_names_them() {
+    let t = Temp::new("machinetools");
+    std::fs::create_dir(t.0.join("tool-libraries")).expect("folder");
+    let shop = "tool-libraries/shop.json";
+    assert!(t.run(&["init", shop, "--empty"]).0);
+    let (ok, _, err) = t.run(&["add", shop, "--name", "Old bit", "--diameter", "6", "--cutting", "MDF,Mill,1,0.4,18000,2000,600"]);
+    assert!(ok, "{err}");
+    assert!(!t.read(shop).contains("machine_id"), "made before the library: linked by name alone");
+    assert!(t.run(&["machine", "add", "--name", "Mill"]).0);
+
+    let (ok, out, err) = t.run(&["machine", "edit", "mill", "--name", "Big mill", "--library", "shop"]);
+    assert!(ok, "{err}");
+    assert!(out.contains("linked"), "{out}");
+    assert!(t.read(shop).contains("machine_id"));
+    let (_, out, _) = t.run(&["machine", "list", "--json"]);
+    let list: serde_json::Value = serde_json::from_str(&out).expect("json");
+    assert_eq!((&list[2]["name"], &list[2]["tools"], &list[2]["library"]), (&"Big mill".into(), &1.into(), &"shop".into()));
+
+    let before = t.read(shop);
+    let (ok, out, err) = t.run(&["machine", "delete", "Big mill"]);
+    assert!(ok, "{err}");
+    assert!(out.contains("Old bit") && out.contains("shop.json"), "{out}");
+    assert_eq!(t.read(shop), before, "the tools are left as they are");
+}

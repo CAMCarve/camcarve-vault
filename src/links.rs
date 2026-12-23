@@ -22,11 +22,10 @@ use std::path::{Path, PathBuf};
 use crate::db::Library;
 use crate::materials::{folded, Materials, MATERIALS_FILE};
 
-/// SolidCraft's machine library file, beside `materials.json`.
-pub const MACHINES_FILE: &str = "machines.json";
+pub use crate::machines::MACHINES_FILE;
 
 /// The folder SolidCraft keeps its tool databases in, inside its data folder.
-const LIBRARY_FOLDER: &str = "tool-libraries";
+pub const LIBRARY_FOLDER: &str = "tool-libraries";
 
 /// One material or machine as the links see it: its id and the names that find it, its own
 /// first.
@@ -166,6 +165,27 @@ pub fn link(lib: &mut Library, known: &Known) -> Linked {
     Linked { ids: materials.ids + machines.ids, renamed: materials.renamed.into_iter().chain(machines.renamed).collect() }
 }
 
+/// Give the id `id` to every row and number that names the machine `name` and has no id. Returns
+/// how many.
+pub fn link_machine(lib: &mut Library, id: &str, name: &str) -> usize {
+    let mut n = 0;
+    let mut give = |machine: &str, machine_id: &mut Option<String>| {
+        if machine_id.is_none() && is_machine(machine, None, id, name) {
+            *machine_id = Some(id.to_string());
+            n += 1;
+        }
+    };
+    for t in lib.groups.iter_mut().flat_map(|g| &mut g.tools) {
+        for c in &mut t.cutting {
+            give(&c.machine, &mut c.machine_id);
+        }
+        for x in &mut t.numbers {
+            give(&x.machine, &mut x.machine_id);
+        }
+    }
+    n
+}
+
 /// A name list after renames: an old name becomes the new one, or goes when the new one is
 /// listed already.
 fn relist(list: &mut Vec<String>, renamed: &[(String, String)]) {
@@ -178,6 +198,15 @@ fn relist(list: &mut Vec<String>, renamed: &[(String, String)]) {
         } else if let Some(n) = list.iter_mut().find(|n| folded(n) == old_f) {
             *n = new.clone();
         }
+    }
+}
+
+/// Whether a row's or tool number's machine is the one with the id `id` and the name `name`: by
+/// its id when it has one, else by its name in any case. A row for any machine (no name) is none's.
+pub fn is_machine(machine: &str, machine_id: Option<&str>, id: &str, name: &str) -> bool {
+    match machine_id {
+        Some(have) => have == id,
+        None => !machine.trim().is_empty() && folded(machine) == folded(name),
     }
 }
 

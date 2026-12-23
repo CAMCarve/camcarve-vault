@@ -11,6 +11,7 @@
 //! `&mut Materials`: every one leaves the database in a state `Materials::check` accepts.
 
 use crate::db::{Cutting, Extra, Geometry, Group, LibTool, Library, Number, ToolKind, Units, VERSION};
+use crate::machines::{Dialect, Machine, Machines, ProgramUnits, SpindleStart, ToolChange};
 use crate::materials::{folded, LaserUse, Material, MaterialCategory, Materials};
 
 /// The host's engine takes tool numbers 1..=9999 (`MAX_NUMBER` in engine-routing's tools.rs):
@@ -793,6 +794,174 @@ pub fn mat_delete(db: &mut Materials, key: &str) -> Result<Vec<String>, String> 
 /// and the material in its place.
 pub fn mat_restore(db: &mut Materials) -> (Vec<String>, Vec<(String, String)>) {
     db.restore_starters()
+}
+
+// -------------------------------------------------- machine library ----
+
+/// Everything `machine add` and `machine edit` can set. `None` means "not given". A field a machine
+/// may leave open is an option in an option: `Some(None)` (over HTTP, `null`) clears it.
+#[derive(Debug, Clone, Default, PartialEq, serde::Serialize, serde::Deserialize)]
+#[serde(default)]
+pub struct MachineSpec {
+    pub name: Option<String>,
+    pub notes: Option<String>,
+    pub spindle: Option<bool>,
+    pub laser: Option<bool>,
+    pub dialect: Option<Dialect>,
+    #[serde(deserialize_with = "given", skip_serializing_if = "Option::is_none")]
+    pub units: Option<Option<ProgramUnits>>,
+    pub tool_change: Option<ToolChange>,
+    #[serde(deserialize_with = "given", skip_serializing_if = "Option::is_none")]
+    pub spindle_start: Option<Option<SpindleStart>>,
+    pub spindle_delay_s: Option<f64>,
+    pub safe_z: Option<f64>,
+    #[serde(deserialize_with = "given", skip_serializing_if = "Option::is_none")]
+    pub plunge_gap: Option<Option<f64>>,
+    pub home_x: Option<f64>,
+    pub home_y: Option<f64>,
+    pub home_z: Option<f64>,
+    pub return_home: Option<bool>,
+    pub s_max: Option<f64>,
+    pub dynamic_power: Option<bool>,
+    pub enable_steppers: Option<bool>,
+    pub air_assist_codes: Option<bool>,
+    /// The laser's own return home, at the end of a laser program.
+    pub laser_return_home: Option<bool>,
+    #[serde(deserialize_with = "given", skip_serializing_if = "Option::is_none")]
+    pub travel_x: Option<Option<f64>>,
+    #[serde(deserialize_with = "given", skip_serializing_if = "Option::is_none")]
+    pub travel_y: Option<Option<f64>>,
+    #[serde(deserialize_with = "given", skip_serializing_if = "Option::is_none")]
+    pub travel_z: Option<Option<f64>>,
+    #[serde(deserialize_with = "given", skip_serializing_if = "Option::is_none")]
+    pub max_rpm: Option<Option<f64>>,
+    #[serde(deserialize_with = "given", skip_serializing_if = "Option::is_none")]
+    pub max_feed: Option<Option<f64>>,
+    /// The default tool database's name, without `.json`. Its hidden id is the caller's to look
+    /// up, in `library_id`: the file is in the folder, which an op never reads.
+    #[serde(deserialize_with = "given", skip_serializing_if = "Option::is_none")]
+    pub library: Option<Option<String>>,
+    #[serde(skip)]
+    pub library_id: Option<String>,
+}
+
+/// A field that was sent, `null` included; one that wasn't stays `None` by `default`.
+fn given<'de, D: serde::Deserializer<'de>, T: serde::Deserialize<'de>>(d: D) -> Result<Option<Option<T>>, D::Error> {
+    serde::Deserialize::deserialize(d).map(Some)
+}
+
+fn apply_machine_spec(m: &mut Machine, s: &MachineSpec) {
+    fn set<T: Clone>(field: &mut T, value: &Option<T>) {
+        if let Some(v) = value {
+            *field = v.clone();
+        }
+    }
+    set(&mut m.notes, &s.notes);
+    set(&mut m.spindle, &s.spindle);
+    set(&mut m.laser, &s.laser);
+    set(&mut m.dialect, &s.dialect);
+    set(&mut m.units, &s.units);
+    set(&mut m.tool_change, &s.tool_change);
+    set(&mut m.spindle_start, &s.spindle_start);
+    set(&mut m.spindle_delay_s, &s.spindle_delay_s);
+    set(&mut m.safe_z, &s.safe_z);
+    set(&mut m.plunge_gap, &s.plunge_gap);
+    set(&mut m.home_x, &s.home_x);
+    set(&mut m.home_y, &s.home_y);
+    set(&mut m.home_z, &s.home_z);
+    set(&mut m.return_home, &s.return_home);
+    set(&mut m.laser_setup.s_max, &s.s_max);
+    set(&mut m.laser_setup.dynamic_power, &s.dynamic_power);
+    set(&mut m.laser_setup.enable_steppers, &s.enable_steppers);
+    set(&mut m.laser_setup.air_assist_codes, &s.air_assist_codes);
+    set(&mut m.laser_setup.return_home, &s.laser_return_home);
+    set(&mut m.travel_x, &s.travel_x);
+    set(&mut m.travel_y, &s.travel_y);
+    set(&mut m.travel_z, &s.travel_z);
+    set(&mut m.max_rpm, &s.max_rpm);
+    set(&mut m.max_feed, &s.max_feed);
+    if let Some(library) = &s.library {
+        let library = library.as_deref().map(str::trim).map(str::to_string);
+        // The same database sent back without its file at hand keeps the id it is linked by.
+        if library != m.library || s.library_id.is_some() {
+            m.library_id = s.library_id.clone();
+        }
+        m.library = library;
+    }
+}
+
+fn machine_name_free(db: &Machines, name: &str, except_id: Option<&str>) -> Result<(), String> {
+    match db.machines.iter().find(|m| Some(m.id.as_str()) != except_id && folded(&m.name) == folded(name)) {
+        Some(m) => Err(format!("a machine named '{}' is already in the library", m.name)),
+        None => Ok(()),
+    }
+}
+
+fn no_machine(key: &str) -> String {
+    format!("no machine matching '{key}'")
+}
+
+/// Add a machine. Returns its new hidden id.
+pub fn machine_add(db: &mut Machines, s: &MachineSpec) -> Result<String, String> {
+    let name = s.name.as_deref().map(str::trim).filter(|n| !n.is_empty()).ok_or("a machine needs a name; pass --name")?;
+    machine_name_free(db, name, None)?;
+    let mut m = Machine { id: db.new_id(), name: name.to_string(), ..Machine::default() };
+    apply_machine_spec(&mut m, s);
+    let id = m.id.clone();
+    let mut next = db.clone();
+    next.machines.push(m);
+    next.check()?;
+    *db = next;
+    Ok(id)
+}
+
+/// Edit the machine `key` names (id, or name in any case). Its id never changes. A refused edit
+/// leaves the library as it was.
+pub fn machine_edit(db: &mut Machines, key: &str, s: &MachineSpec) -> Result<(), String> {
+    let at = db.position(key).ok_or_else(|| no_machine(key))?;
+    let mut next = db.clone();
+    let m = &mut next.machines[at];
+    if let Some(name) = &s.name {
+        let name = name.trim();
+        machine_name_free(db, name, Some(&m.id))?;
+        m.name = name.to_string();
+    }
+    apply_machine_spec(m, s);
+    next.check()?;
+    *db = next;
+    Ok(())
+}
+
+/// Copy the machine `key` names, under `as_name` or else "<name> copy", right after it. The copy
+/// has its own id, so the tools' data for the original isn't the copy's. Returns that id.
+pub fn machine_copy(db: &mut Machines, key: &str, as_name: Option<&str>) -> Result<String, String> {
+    let at = db.position(key).ok_or_else(|| no_machine(key))?;
+    let mut m = db.machines[at].clone();
+    m.name = match as_name.map(str::trim).filter(|n| !n.is_empty()) {
+        Some(n) => {
+            machine_name_free(db, n, None)?;
+            n.to_string()
+        }
+        None => {
+            let base = format!("{} copy", m.name.trim());
+            let free = |n: &String| machine_name_free(db, n, None).is_ok();
+            std::iter::once(base.clone()).chain((2..).map(|k| format!("{base} {k}"))).find(free).unwrap_or(base)
+        }
+    };
+    m.id = db.new_id();
+    let id = m.id.clone();
+    let mut next = db.clone();
+    next.machines.insert(at + 1, m);
+    next.check()?;
+    *db = next;
+    Ok(id)
+}
+
+/// Take the machine `key` names out of the library, and return it. The tools' data for it stays:
+/// the caller says which tools have some.
+pub fn machine_delete(db: &mut Machines, key: &str) -> Result<Machine, String> {
+    let at = db.position(key).ok_or_else(|| no_machine(key))?;
+    Ok(db.machines.remove(at))
 }
 
 /// A copy of `lib` holding only the given groups (any case) and/or tool keys. No filters: the

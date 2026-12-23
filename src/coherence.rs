@@ -203,7 +203,12 @@ pub fn scan_folder(dir: &Path, materials_file: &str) -> (Vec<(String, Library)>,
     let mut names: Vec<String> = entries
         .filter_map(|e| e.ok())
         .map(|e| e.file_name().to_string_lossy().into_owned())
-        .filter(|n| !n.starts_with('.') && n.to_ascii_lowercase().ends_with(".json") && !n.eq_ignore_ascii_case(materials_file))
+        .filter(|n| {
+            !n.starts_with('.')
+                && n.to_ascii_lowercase().ends_with(".json")
+                && !n.eq_ignore_ascii_case(materials_file)
+                && !n.eq_ignore_ascii_case(crate::machines::MACHINES_FILE)
+        })
         .collect();
     names.sort();
     for name in names {
@@ -217,6 +222,15 @@ pub fn scan_folder(dir: &Path, materials_file: &str) -> (Vec<(String, Library)>,
         }
     }
     (libs, notes)
+}
+
+/// The tools of `lib` that have cutting data or a number for the machine `id`, called `name`.
+pub fn tools_on(lib: &Library, id: &str, name: &str) -> Vec<String> {
+    let on = |machine: &str, machine_id: &Option<String>| crate::links::is_machine(machine, machine_id.as_deref(), id, name);
+    lib.tools()
+        .filter(|(_, t)| t.cutting.iter().any(|c| on(&c.machine, &c.machine_id)) || t.numbers.iter().any(|n| on(&n.machine, &n.machine_id)))
+        .map(|(_, t)| t.name.clone())
+        .collect()
 }
 
 /// Cutting rows across the libraries of the material `id` — linked by its id, or, without one,

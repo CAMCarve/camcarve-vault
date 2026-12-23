@@ -95,6 +95,12 @@ camcarve-vault material edit    [--materials FILE] KEY [options] [--no-cuts-like
 camcarve-vault material copy    [--materials FILE] KEY [--as NAME]
 camcarve-vault material delete  [--materials FILE] KEY
 camcarve-vault material restore-starters [--materials FILE]
+camcarve-vault machine list     [--machines FILE] [--json]
+camcarve-vault machine add      [--machines FILE] --name NAME [options]
+camcarve-vault machine edit     [--machines FILE] KEY [options]
+camcarve-vault machine copy     [--machines FILE] KEY [--as NAME]
+camcarve-vault machine delete   [--machines FILE] KEY
+camcarve-vault machine restore-starters [--machines FILE]
 ```
 
 `FILE` defaults to `./carvepath-tools.json`. `KEY` is a tool's id, its name in any case, or its
@@ -168,6 +174,23 @@ databases:
   answers (SolidCraft refuses the export for a tool whose only rows are like these), materials no
   tool holds cutting data for, and each database's top-level `materials` name list against the
   database's entries, in both directions.
+
+## Machines
+
+`machines.json` is SolidCraft's machine library: what each machine has (a spindle, a laser or both),
+its controller and G-code output, home, travel and top speeds, and its default tool database. The
+`machine` commands read and write it as SolidCraft does; `camcarve-vault --help` lists every option.
+
+- They take `--machines FILE`; by default `./machines.json`. A new library is made with the starter
+  machines, Generic GRBL router and xTool D1 Pro. `machine restore-starters` adds the ones it lacks.
+- Tools are looked for in the file's folder and in the `tool-libraries` folder below it, which is
+  where SolidCraft keeps them.
+- Each machine has a hidden id that never changes, and a tool's cutting data and numbers are linked to
+  it. So a rename keeps them; those that go by the old name alone are given the id first.
+- `machine delete` leaves the tools as they are, and names those with cutting data or a number for
+  the machine. A machine made later under the same name is another machine.
+- A file that can't be read, or that a newer version wrote, is reported and never written over.
+  Fields the Vault doesn't know are kept.
 
 ### Links by id
 

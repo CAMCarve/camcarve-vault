@@ -6,6 +6,11 @@ release workflow refuses a tag `vX.Y.Z` without a `## X.Y.Z` section.
 
 ## Unreleased
 
+- The Vault manages machines (#22): `camcarve-vault machine list`, `add`, `edit`, `copy`, `delete`
+  and `restore-starters` read and write SolidCraft's `machines.json` with every setting it keeps. A
+  machine has a hidden id that never changes, so renaming one keeps its tools' cutting data and
+  numbers; those that go by the old name alone are linked first. Deleting one names the tools that
+  have data for it. The web UI no longer takes `machines.json` for a broken tool database.
 - The starters are SolidCraft's own files (#27), so both give a new user the same materials and
   tools. `init` and a new database now make SolidCraft's 14 tools, with a thread mill and with data
   for XPS foam and G10 / FR4, in place of Carvepath's 13. The bits are on Generic GRBL router and the

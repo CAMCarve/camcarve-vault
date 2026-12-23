@@ -6,6 +6,11 @@ release workflow refuses a tag `vX.Y.Z` without a `## X.Y.Z` section.
 
 ## Unreleased
 
+- **Machines** in the web UI (#24): a list with search and a spindle or laser filter, and an editor for
+  what the machine has, its limits, its G-code output, and its spindle and laser settings. It lists
+  the tools on each machine. A machine name in a tool database that finds no machine, as the old
+  starter set's "My router" does, is shown and can be linked to one. Machines files are imported by
+  SolidCraft's rule and exported.
 - The web UI has three equal sections, **Tools**, **Machines** and **Materials**, on a rail at the left
   (#23). The tool database picker is in Tools, with its groups and its Carvepath material list. Materials
   have a list with search and a category filter, a full editor, and a table of every tool's cutting

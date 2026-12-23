@@ -157,8 +157,10 @@ table.uses tr:last-child td { border-bottom: none; }
 button.link { background: none; border: none; padding: 0; color: var(--accent); text-align: left; border-radius: 3px; }
 button.link:hover { text-decoration: underline; }
 .wide { grid-column: 1 / -1; overflow-x: auto; }
-dl.facts { display: grid; grid-template-columns: auto 1fr; gap: 6px 18px; margin: 0; }
-dl.facts dt { color: var(--dim); } dl.facts dd { margin: 0; }
+label.tick { display: flex; align-items: center; gap: 8px; margin-bottom: 10px; }
+.frow.three { grid-template-columns: 1fr 1fr 1fr; }
+#machWarn { margin: 0 12px 8px; font-size: 12.5px; color: var(--amber); max-height: 30vh; overflow-y: auto; flex-shrink: 0; }
+#machWarn div { margin-bottom: 6px; }
 #btnBack { display: none; }
 #toasts { position: fixed; right: 18px; bottom: 18px; display: flex; flex-direction: column;
   gap: 8px; z-index: 50; max-width: 420px; }
@@ -223,8 +225,19 @@ dl.facts dt { color: var(--dim); } dl.facts dd { margin: 0; }
     </div>
     <div class="pane" data-for="machines" hidden>
       <h1>Machines</h1>
-      <div class="filters"><input id="machSearch" type="search" placeholder="Search machines…" aria-label="Search machines" autocomplete="off"></div>
+      <div class="filters">
+        <input id="machSearch" type="search" placeholder="Search machines…" aria-label="Search machines" autocomplete="off">
+        <select id="machFilter" aria-label="Kind"><option value="">All</option><option value="spindle">Spindle</option><option value="laser">Laser</option></select>
+      </div>
+      <div id="machWarn"></div>
       <div id="machList" class="list"></div>
+      <div class="sidefoot">
+        <button id="btnAddMachine" class="primary">＋ Add machine</button>
+        <button id="btnMachRestore" title="Add the starter machines this library lacks">Restore starters</button>
+        <input type="file" id="fileMachines" accept=".json,application/json" hidden>
+        <button id="btnMachImport" title="Add the machines of a machines file">Import…</button>
+        <button id="btnMachExport" title="Save the machines as a file">Export</button>
+      </div>
     </div>
     <div class="pane" data-for="materials" hidden>
       <h1>Materials</h1>
@@ -278,6 +291,13 @@ dl.facts dt { color: var(--dim); } dl.facts dd { margin: 0; }
     <button id="btnAddLibMaterial" class="primary">Add to list</button>
   </div>
   <div class="dlgbtns"><button class="btnDone">Done</button></div>
+</dialog>
+
+<dialog id="dlgLink">
+  <h3 id="linkHead"></h3>
+  <label>Machine<select id="linkTo"></select></label>
+  <p id="linkWhat" class="sub" style="max-width: 420px"></p>
+  <div class="dlgbtns"><button id="btnLinkCancel">Cancel</button><button id="btnLink" class="primary">Link</button></div>
 </dialog>
 
 <div id="toasts"></div>
@@ -486,7 +506,7 @@ async function reload(keepId) {
 
 function renderAll() {
   renderFrame();
-  renderPicker(); renderToolList(); renderMatWarn(); renderMatDbList(); renderMachList();
+  renderPicker(); renderToolList(); renderMatWarn(); renderMatDbList(); renderMachWarn(); renderMachList();
   renderEditor();
   $("#materials").innerHTML = (db?.materials || []).map((m) => `<option value="${esc(m)}">`).join("");
   $("#machines").innerHTML = (db?.machines || []).map((m) => `<option value="${esc(m)}">`).join("");
@@ -542,7 +562,7 @@ function renderEditor() {
   renderFrame();
   if (nothingYet() && mode !== "add") showWelcome();
   else if (section === "materials") renderMatEditor();
-  else if (section === "machines") renderMachine();
+  else if (section === "machines") renderMachEditor();
   else renderToolEditor();
 }
 
@@ -1208,31 +1228,46 @@ async function removeMaterial(row) {
 // The folder's machines.json, SolidCraft's machine library.
 let machDb = null;     // the library, or null when the folder has none
 let machError = null;  // why the file can't be read, when it can't
+let machTag = null;    // its ETag; sent with every change
+let machUses = null;   // each machine's tools, and the names that find no machine
 let machSel = null;    // the machine shown, by id
 const machById = (id) => (machDb && id && machDb.machines.find((m) => m.id === id)) || null;
 const CONTROLLERS = { grbl: "GRBL", mach: "Mach", masso: "Masso", linux_cnc: "LinuxCNC", marlin: "Marlin" };
 const machHas = (m) => [m.spindle && "Spindle", m.laser && "Laser"].filter(Boolean).join(" and ");
 
 async function reloadMach(keepId) {
-  let db = null, error = null;
-  try { db = (await api("GET", "/api/machines")).data; } catch (e) { if (e.status !== 404) error = String(e.message || e); }
-  machDb = db; machError = error;
+  let db = null, tag = null, error = null, uses = null;
+  try {
+    const r = await api("GET", "/api/machines");
+    db = r.data; tag = r.tag;
+    try { uses = await call("GET", "/api/machines/uses"); } catch { /* the list still shows, without counts */ }
+  } catch (e) { if (e.status !== 404) error = String(e.message || e); }
+  machDb = db; machTag = tag; machError = error; machUses = uses;
   if (keepId !== undefined) machSel = keepId;
   if (section !== "machines") return;
   dirty = false;
-  renderMachList(); renderEditor();
+  renderMachWarn(); renderMachList(); renderEditor();
 }
+
+// The machine names in the tool databases that find no machine here.
+function renderMachWarn() {
+  $("#machWarn").innerHTML = (machUses?.unknown || []).map((u, i) => `<div>“${esc(u.name)}” is on ${toolsWord(u.tools.length)} but isn't one of your machines.
+    <button class="link" data-link="${i}">Link to a machine…</button></div>`).join("");
+}
+const toolsWord = (n) => `${n} ${n === 1 ? "tool" : "tools"}`;
 
 function renderMachList() {
+  for (const b of ["#btnAddMachine", "#btnMachRestore", "#btnMachExport"]) $(b).disabled = !machDb;
+  $("#btnMachImport").disabled = !!machError;
   if (!machDb) { $("#machList").innerHTML = ""; return; }
-  const q = $("#machSearch").value.trim().toLowerCase();
-  const found = machDb.machines.filter((m) => !q || `${m.name} ${m.notes || ""} ${CONTROLLERS[m.dialect]}`.toLowerCase().includes(q));
+  const q = $("#machSearch").value.trim().toLowerCase(), only = $("#machFilter").value;
+  const found = machDb.machines.filter((m) => (!only || m[only]) && (!q || `${m.name} ${m.notes || ""} ${CONTROLLERS[m.dialect]}`.toLowerCase().includes(q)));
   fillList($("#machList"), found.map((m) => `<button class="trow plain${m.id === machSel ? " sel" : ""}" data-id="${esc(m.id)}"${m.id === machSel ? ' aria-current="true"' : ""}>
-    <span class="tname">${esc(m.name)}</span><span class="tkind">${machHas(m)} · ${CONTROLLERS[m.dialect]}</span></button>`).join("")
-    || `<div class="center" style="height:auto;padding:30px 16px">No machines${q ? " match" : " yet"}.</div>`);
+    <span class="tname">${esc(m.name)}</span><span class="tkind">${machHas(m)} · ${CONTROLLERS[m.dialect]}${machUses ? ` · ${toolsWord((machUses.machines[m.id] || []).length)}` : ""}</span></button>`).join("")
+    || `<div class="center" style="height:auto;padding:30px 16px">No machines${q || only ? " match" : " yet"}.</div>`);
 }
 
-function renderMachine() {
+function renderMachEditor() {
   if (machError) { showMessage(`<h2>Can't read the machines</h2><p>${esc(machError)}</p>`); return; }
   if (!machDb) {
     showMessage(`<h2>No machines yet</h2><p>A new machine library starts with SolidCraft's starter machines, a router and a laser.</p>
@@ -1242,13 +1277,184 @@ function renderMachine() {
     });
     return;
   }
-  const m = machById(machSel);
+  const isAdd = mode === "add";
+  const m = isAdd ? NEW_MACHINE : machById(machSel);
   if (!m) { showMessage(`<h2>Pick a machine</h2><p>Choose one from the list.</p>`); return; }
-  const main = $("#main");
-  main.oninput = null; main.onclick = null;
-  const facts = [["Has", machHas(m)], ["Controller", CONTROLLERS[m.dialect]], ["Tool database", m.library || "Not set"], ["Notes", m.notes || "—"]];
-  main.innerHTML = `<div class="edhead"><h2 style="margin:0">${esc(m.name)}</h2></div><div class="edbody"><section class="wide"><h3>This machine</h3>
-    <dl class="facts">${facts.map(([k, v]) => `<dt>${k}</dt><dd>${esc(v)}</dd>`).join("")}</dl></section></div>`;
+  const l = m.laser_setup;
+  const opts = (list, v) => list.map(([k, w]) => `<option value="${esc(k)}"${k === (v ?? "") ? " selected" : ""}>${esc(w)}</option>`).join("");
+  // An empty limit is one that isn't set, and says so: never a 0.
+  const num = (id, label, v, open) => `<label class="f">${label}<input type="number" step="any" id="${id}" value="${v ?? ""}"${open ? ` placeholder="${open}"` : ""}></label>`;
+  const tick = (id, label, on) => `<label class="tick"><input type="checkbox" id="${id}"${on ? " checked" : ""}> ${label}</label>`;
+  const names = dbs.map((d) => baseName(d.name));
+  if (m.library && !names.includes(m.library)) names.push(m.library);
+  $("#main").innerHTML = headHtml(m.name, "machine", isAdd) + `
+  <div class="edbody">
+    <section>
+      <h3>This machine has</h3>
+      ${tick("mc-spindle", "A spindle", m.spindle)}
+      ${tick("mc-laser", "A laser", m.laser)}
+      <div class="frow single"><label class="f">Default tool database<select id="mc-library">${opts([["", "Not set"], ...names.map((n) => [n, n])], m.library)}</select></label></div>
+      <div class="frow single"><label class="f">Notes<textarea id="mc-notes" rows="3">${esc(m.notes || "")}</textarea></label></div>
+    </section>
+    <section>
+      <h3>Limits</h3>
+      <div class="frow three">${num("mc-travel_x", "Travel X (mm)", m.travel_x, "Not set")}${num("mc-travel_y", "Travel Y (mm)", m.travel_y, "Not set")}${num("mc-travel_z", "Travel Z (mm)", m.travel_z, "Not set")}</div>
+      <div class="frow">${num("mc-max_feed", "Top feed (mm/min)", m.max_feed, "Not set")}</div>
+      <p class="sub">A limit that isn't set isn't checked.</p>
+    </section>
+    <section>
+      <h3>G-code output</h3>
+      <div class="frow">
+        <label class="f">Controller<select id="mc-dialect">${opts(Object.entries(CONTROLLERS), m.dialect)}</select></label>
+        <label class="f">Program units<select id="mc-units">${opts([["", "The job's"], ["mm", "Millimetres"], ["inch", "Inches"]], m.units)}</select></label>
+      </div>
+      <div class="frow">${num("mc-safe_z", "Clearance Z1 (mm)", m.safe_z)}${num("mc-plunge_gap", "Plunge gap Z2 (mm)", m.plunge_gap, "From the clearance")}</div>
+      <div class="frow three">${num("mc-home_x", "Home X (mm)", m.home_x)}${num("mc-home_y", "Home Y (mm)", m.home_y)}${num("mc-home_z", "Home Z (mm)", m.home_z)}</div>
+      ${tick("mc-return_home", "Return home at the end", m.return_home)}
+    </section>
+    <section id="cardSpindle"${m.spindle ? "" : " hidden"}>
+      <h3>Spindle</h3>
+      <div class="frow single"><label class="f">Tool changes<select id="mc-tool_change">${opts([["pause", "Pause for a change by hand (M0)"], ["m6", "The machine changes tools (M6)"]], m.tool_change)}</select></label></div>
+      <div class="frow single"><label class="f">After starting it<select id="mc-spindle_start">${opts([["", "Wait if a time is set, else pause"], ["pause", "Pause (M0)"], ["wait", "Wait"], ["none", "Go straight on"]], m.spindle_start)}</select></label></div>
+      <div class="frow">${num("mc-spindle_delay_s", "Wait (seconds)", m.spindle_delay_s)}${num("mc-max_rpm", "Top speed (rpm)", m.max_rpm, "Not set")}</div>
+    </section>
+    <section id="cardLaser"${m.laser ? "" : " hidden"}>
+      <h3>Laser</h3>
+      <div class="frow">${num("mc-s_max", "S for full power", l.s_max)}
+        <label class="f">Power<select id="mc-dynamic_power">${opts([["1", "Follows the speed (M4)"], ["0", "Constant (M3)"]], l.dynamic_power ? "1" : "0")}</select></label></div>
+      ${tick("mc-enable_steppers", "Start with the motors on (M17)", l.enable_steppers)}
+      ${tick("mc-air_assist_codes", "Switch air assist with M8 and M9", l.air_assist_codes)}
+      ${tick("mc-laser_return_home", "Return to X0 Y0 at the end", l.return_home)}
+    </section>
+    ${isAdd ? "" : `<section class="wide"><h3>Tools on this machine</h3>${machToolsHtml(m)}</section>`}
+  </div>`;
+  bindHead({ save: saveMachine, copy: copyMachine, del: deleteMachine });
+  // Hidden cards keep their settings, so switching a box off and on again loses nothing.
+  $("#mc-spindle").addEventListener("change", (e) => { $("#cardSpindle").hidden = !e.target.checked; });
+  $("#mc-laser").addEventListener("change", (e) => { $("#cardLaser").hidden = !e.target.checked; });
+}
+
+const NEW_MACHINE = { id: "", name: "", notes: "", spindle: true, laser: false, dialect: "grbl", tool_change: "pause", spindle_delay_s: 0, safe_z: 5,
+  home_x: 0, home_y: 0, home_z: 20, return_home: true,
+  laser_setup: { s_max: 1000, dynamic_power: true, enable_steppers: true, air_assist_codes: false, return_home: true } };
+
+function machToolsHtml(m) {
+  const tools = machUses?.machines[m.id] || [];
+  if (!tools.length) return `<div class="none">No tool has cutting data or a number for ${esc(m.name)}.</div>`;
+  return `<table class="uses"><thead><tr><th>Number</th><th>Tool</th><th>Kind</th><th>Cutting data</th><th>Database</th></tr></thead><tbody>${tools.map((t) => `
+    <tr><td>${t.number ?? "–"}</td><td><button class="link" data-db="${esc(t.db)}" data-tool="${esc(t.tool_id)}">${esc(t.tool)}</button></td>
+    <td>${kindLabel(t.kind)}</td><td>${t.materials ? `${t.materials} ${t.materials === 1 ? "material" : "materials"}` : "none"}</td><td>${esc(baseName(t.db))}</td></tr>`).join("")}</tbody></table>`;
+}
+
+function collectMachine() {
+  const spec = { name: $("#f-name").value.trim(), notes: $("#mc-notes").value };
+  for (const f of ["spindle", "laser", "return_home", "enable_steppers", "air_assist_codes", "laser_return_home"]) spec[f] = $(`#mc-${f}`).checked;
+  for (const f of ["dialect", "tool_change"]) spec[f] = $(`#mc-${f}`).value;
+  for (const f of ["units", "spindle_start", "library"]) spec[f] = $(`#mc-${f}`).value || null;
+  spec.dynamic_power = $("#mc-dynamic_power").value === "1";
+  for (const [f, label] of [["safe_z", "Clearance"], ["home_x", "Home X"], ["home_y", "Home Y"], ["home_z", "Home Z"], ["spindle_delay_s", "The spindle wait"], ["s_max", "S for full power"]]) spec[f] = readNum($(`#mc-${f}`), label);
+  for (const [f, label] of [["plunge_gap", "Plunge gap"], ["travel_x", "Travel X"], ["travel_y", "Travel Y"], ["travel_z", "Travel Z"], ["max_rpm", "Top speed"], ["max_feed", "Top feed"]]) spec[f] = readNum($(`#mc-${f}`), label, null);
+  return spec;
+}
+
+async function onMachConflict(e) {
+  if (e.status !== 409) return false;
+  if (confirm(`${e.message}\n\nLoad the current version now?${dirty ? " Your unsaved edits here will be lost." : ""}`)) {
+    dirty = false; mode = "view";
+    await reloadMach();
+  }
+  return true;
+}
+// A change to the machine library: runs it, then says so or why not.
+async function machChange(run) {
+  try { await run(); } catch (e) { if (!(await onMachConflict(e))) toast(String(e.message || e), true); }
+}
+
+const saveMachine = () => machChange(async () => {
+  const spec = collectMachine();
+  if (!spec.name) throw new Error("A machine needs a name.");
+  if (mode === "add") {
+    const r = await api("POST", "/api/machines/add", { spec }, machTag);
+    mode = "view";
+    await reloadMach(r.data.id);
+    toast(`Added ${spec.name}`);
+  } else {
+    await api("PUT", "/api/machines/machine", { id: machSel, spec }, machTag);
+    await reloadMach();
+    toast("Saved");
+  }
+});
+
+const copyMachine = () => machChange(async () => {
+  const m = machById(machSel);
+  if (!m || !confirmDiscard()) return;
+  const name = prompt("Name for the copy:", `${m.name} copy`);
+  if (name === null) return;
+  const r = await api("POST", "/api/machines/copy", { id: m.id, name: name.trim() || undefined }, machTag);
+  await reloadMach(r.data.id);
+  toast(`Copied as ${machById(r.data.id)?.name}`);
+});
+
+const deleteMachine = () => machChange(async () => {
+  const m = machById(machSel);
+  if (!m) return;
+  const tools = (machUses?.machines[m.id] || []).map((t) => t.tool);
+  const named = tools.slice(0, 12).join(", ") + (tools.length > 12 ? ` and ${tools.length - 12} more` : "");
+  const what = tools.length ? `\n\n${toolsWord(tools.length)} ${tools.length === 1 ? "has" : "have"} cutting data or a number for it, and will keep it: ${named}.` : "";
+  if (!confirm(`Delete machine '${m.name}'? This cannot be undone.${what}`)) return;
+  await api("POST", "/api/machines/delete", { id: m.id }, machTag);
+  await reloadMach(null);
+  toast(`Deleted ${m.name}`);
+});
+
+const restoreMachines = () => machChange(async () => {
+  if (!confirmDiscard()) return;
+  const r = await api("POST", "/api/machines/restore-starters", {}, machTag);
+  await reloadMach();
+  toast(r.data.added.length ? `Added ${r.data.added.join(", ")}` : "No starter machine is missing");
+  for (const [name, inPlace] of r.data.skipped) toast(`Left out '${name}' — '${inPlace}' is in its place`, false, 8000);
+});
+
+const importMachines = (file) => machChange(async () => {
+  if (!confirmDiscard()) return;
+  const content = await file.text();
+  const r = (await api("POST", "/api/machines/import", { content, preview: true }, machTag)).data;
+  // The same machine from another computer replaces this one's settings: only after a yes.
+  if (r.updated.length && !confirm(`${file.name} has other settings for ${r.updated.join(", ")}. Replace yours with the file's?`)) return;
+  if (r.added.length || r.updated.length) await api("POST", "/api/machines/import", { content }, machTag);
+  await reloadMach();
+  toast([r.added.length && `Added ${r.added.join(", ")}`, r.updated.length && `Updated ${r.updated.join(", ")}`].filter(Boolean).join(". ") || "Nothing new in that file");
+  for (const [name, held] of r.skipped) toast(`Left out '${name}': you have another machine called '${held}'`, false, 8000);
+});
+
+function exportMachines() {
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob([JSON.stringify(machDb, null, 2)], { type: "application/json" }));
+  a.download = "machines.json";
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+}
+
+// Put a machine name the tools use, which finds no machine, on one of the machines.
+let linking = null;
+function startLink(u) {
+  if (!confirmDiscard()) return;
+  if (dirty) { dirty = false; mode = "view"; renderEditor(); }
+  linking = u;
+  const files = new Set(u.tools.map((t) => t.db)).size;
+  $("#linkHead").textContent = `Link “${u.name}” to a machine`;
+  $("#linkTo").innerHTML = machDb.machines.map((m) => `<option value="${esc(m.id)}">${esc(m.name)}</option>`).join("");
+  $("#linkWhat").textContent = `This changes ${u.entries} cutting data ${u.entries === 1 ? "row or number" : "rows and numbers"} on ${toolsWord(u.tools.length)} in ${files} ${files === 1 ? "database" : "databases"}: they take the machine's name and stay with it if you rename it.`;
+  $("#dlgLink").showModal();
+}
+async function applyLink() {
+  const id = $("#linkTo").value;
+  $("#dlgLink").close();
+  await machChange(async () => {
+    const r = await call("POST", "/api/machines/link", { name: linking.name, id });
+    await reloadMach();
+    toast(`Linked ${r.entries} ${r.entries === 1 ? "entry" : "entries"} to ${machById(id)?.name}`);
+  });
 }
 
 // Bytes to base64, in chunks: one String.fromCharCode call per byte overflows the stack.
@@ -1344,10 +1550,19 @@ $("#matDbList").addEventListener("click", (e) => {
 $("#machSearch").addEventListener("input", renderMachList);
 $("#machList").addEventListener("click", (e) => {
   const row = e.target.closest(".trow");
-  if (!row || row.dataset.id === machSel) return;
-  machSel = row.dataset.id;
+  if (!row || (row.dataset.id === machSel && mode === "view") || !confirmDiscard()) return;
+  machSel = row.dataset.id; mode = "view"; dirty = false;
   renderMachList(); renderEditor();
 });
+$("#machFilter").addEventListener("change", renderMachList);
+$("#machWarn").addEventListener("click", (e) => { const b = e.target.closest("[data-link]"); if (b) startLink(machUses.unknown[b.dataset.link]); });
+$("#btnAddMachine").addEventListener("click", startAdd);
+$("#btnMachRestore").addEventListener("click", restoreMachines);
+$("#btnMachImport").addEventListener("click", () => $("#fileMachines").click());
+$("#fileMachines").addEventListener("change", () => { const f = $("#fileMachines").files[0]; if (f) importMachines(f); $("#fileMachines").value = ""; });
+$("#btnMachExport").addEventListener("click", exportMachines);
+$("#btnLink").addEventListener("click", applyLink);
+$("#btnLinkCancel").addEventListener("click", () => $("#dlgLink").close());
 $("#btnNewDb").addEventListener("click", () => { $("#newDbName").value = ""; $("#dlgNew").showModal(); $("#newDbName").focus(); });
 $("#btnCancelNew").addEventListener("click", () => $("#dlgNew").close());
 $("#btnCreateDb").addEventListener("click", async () => {

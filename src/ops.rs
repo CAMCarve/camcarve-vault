@@ -905,7 +905,7 @@ fn no_machine(key: &str) -> String {
 pub fn machine_add(db: &mut Machines, s: &MachineSpec) -> Result<String, String> {
     let name = s.name.as_deref().map(str::trim).filter(|n| !n.is_empty()).ok_or("a machine needs a name; pass --name")?;
     machine_name_free(db, name, None)?;
-    let mut m = Machine { id: db.new_id(), name: name.to_string(), ..Machine::default() };
+    let mut m = Machine { id: db.new_id()?, name: name.to_string(), ..Machine::default() };
     apply_machine_spec(&mut m, s);
     let id = m.id.clone();
     let mut next = db.clone();
@@ -948,7 +948,7 @@ pub fn machine_copy(db: &mut Machines, key: &str, as_name: Option<&str>) -> Resu
             std::iter::once(base.clone()).chain((2..).map(|k| format!("{base} {k}"))).find(free).unwrap_or(base)
         }
     };
-    m.id = db.new_id();
+    m.id = db.new_id()?;
     let id = m.id.clone();
     let mut next = db.clone();
     next.machines.insert(at + 1, m);

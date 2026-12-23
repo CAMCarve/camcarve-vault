@@ -11,7 +11,6 @@
 //! Tools link to a machine by its hidden id ([crate::links]), so a machine is renamed freely.
 
 use std::collections::{BTreeMap, BTreeSet};
-use std::hash::{BuildHasher, Hasher};
 
 use serde::{Deserialize, Serialize};
 
@@ -257,13 +256,14 @@ impl Machines {
         self.position(key).and_then(|i| self.machines.get(i))
     }
 
-    /// A new hidden id. It is random, never made from the name as a material's is: a machine
-    /// deleted and made again under its old name must not take over the old one's cutting data.
-    pub fn new_id(&self) -> String {
+    /// A new hidden id: a random GUID, never made from the name. Two programs can't then give two
+    /// machines one id, and a machine made again under a deleted one's name doesn't take over its
+    /// cutting data.
+    pub fn new_id(&self) -> Result<String, String> {
         loop {
-            let id = random_id();
+            let id = random_id()?;
             if !self.machines.iter().any(|m| m.id == id) {
-                return id;
+                return Ok(id);
             }
         }
     }
@@ -388,18 +388,13 @@ pub fn starter_machines() -> Machines {
 /// The digits an id is written in, 5 bits each, as SolidCraft writes its own.
 const ID_DIGITS: &[u8; 32] = b"0123456789abcdefghjkmnpqrstvwxyz";
 
-/// A version 4 UUID in SolidCraft's spelling: 26 base-32 digits. The standard library's hash keys come from the
-/// system's random source, on every platform the Vault builds for, so no dependency is needed;
-/// the clock is mixed in besides.
-fn random_id() -> String {
-    let word = |salt: u64| {
-        let mut h = std::collections::hash_map::RandomState::new().build_hasher();
-        h.write_u64(salt);
-        h.write_u128(std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_nanos()).unwrap_or_default());
-        h.finish()
-    };
-    let bits = (u128::from(word(1)) << 64) | u128::from(word(2));
+/// A version 4 UUID from the operating system's random source, in SolidCraft's spelling: 26
+/// base-32 digits.
+fn random_id() -> Result<String, String> {
+    let mut bytes = [0u8; 16];
+    getrandom::fill(&mut bytes).map_err(|e| format!("no random source for a new id: {e}"))?;
+    let bits = u128::from_be_bytes(bytes);
     let bits = (bits & !(0xf << 76)) | (0x4 << 76);
     let bits = (bits & !(0x3 << 62)) | (0x2 << 62);
-    (0..26).rev().map(|i| char::from(ID_DIGITS[(bits >> (5 * i)) as usize & 31])).collect()
+    Ok((0..26).rev().map(|i| char::from(ID_DIGITS[(bits >> (5 * i)) as usize & 31])).collect())
 }

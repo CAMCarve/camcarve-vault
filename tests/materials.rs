@@ -6,7 +6,7 @@ use camcarve_vault::starter::starter;
 /// SolidCraft's starter materials, written by the host's `starter_materials().to_text()`
 /// (CAMCarve/routing-solidcraft, `crates/feature-routing/src/material.rs`). Regenerate it from the
 /// host when its starter set changes; this pins the Vault's copy byte for byte.
-const SOLIDCRAFT_STARTER: &str = include_str!("data/materials-starter.json");
+const SOLIDCRAFT_STARTER: &str = camcarve_vault::starter::MATERIALS;
 
 #[test]
 fn starter_is_byte_identical_to_solidcrafts() {
@@ -293,9 +293,9 @@ fn an_edited_database_in_solidcrafts_folder_links_to_the_data_folder_above_it() 
     camcarve_vault::store::save_edited(&file, &lib).expect("saved");
     let text = std::fs::read_to_string(&file).expect("read back");
     assert!(text.contains(r#""material_id": "mdf""#) && text.contains(r#""machine_id": "shop-router""#), "{text}");
-    // A new database is saved as it is: the starter's bytes, nothing linked.
+    // A new database is saved as it is: SolidCraft's starter bytes, whatever the folder holds.
     let fresh = libs.join("new.json");
     camcarve_vault::store::save(&fresh, &starter()).expect("saved");
-    assert!(!std::fs::read_to_string(&fresh).expect("read back").contains("_id\""));
+    assert_eq!(std::fs::read_to_string(&fresh).expect("read back"), camcarve_vault::starter::TOOLS);
     let _ = std::fs::remove_dir_all(&data);
 }

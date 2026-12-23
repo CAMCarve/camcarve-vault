@@ -381,7 +381,7 @@ fn cmd_init(cli: &Cli) -> Result<ExitCode, String> {
         return Err(format!("{} already exists; pass --force to replace it", path.display()));
     }
     let lib = if cli.has("empty") { Library::default() } else { camcarve_vault::starter::starter() };
-    // A new database is the starter set as Carvepath writes it: nothing linked.
+    // A new database is the starter set as SolidCraft writes it.
     camcarve_vault::store::save(&path, &lib)?;
     println!("{} — {} tools in {} groups", path.display(), lib.tool_count(), lib.groups.len());
     Ok(ExitCode::SUCCESS)

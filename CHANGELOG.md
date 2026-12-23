@@ -6,6 +6,13 @@ release workflow refuses a tag `vX.Y.Z` without a `## X.Y.Z` section.
 
 ## Unreleased
 
+- The starters are SolidCraft's own files (#27), so both give a new user the same materials and
+  tools. `init` and a new database now make SolidCraft's 14 tools, with a thread mill and with data
+  for XPS foam and G10 / FR4, in place of Carvepath's 13. The bits are on Generic GRBL router and the
+  laser on xTool D1 Pro, linked by id, where both were on "My router". A database you already have
+  isn't changed, and Carvepath reads the new set.
+- A tool added without a number takes its next free one on the machine its cutting data is for, or
+  on the one that tools of its sort are numbered on, when the database has several machines.
 - tooldb is now **CAMCarve Vault**, since it manages more than tools (#21). The command is
   `camcarve-vault` and the web UI's is `camcarve-vault-ui`; the wasm component and the release
   archives are named the same way. Scripts that call `tooldb` or `tooldb-ui` must call the new
@@ -16,8 +23,7 @@ release workflow refuses a tag `vX.Y.Z` without a `## X.Y.Z` section.
   removal count a row with an id as that material's whatever its name, so a material renamed in
   SolidCraft no longer turns its rows into orphans. Saving an edited database links rows and
   numbers by name to the folder's `materials.json` and `machines.json` (or the data folder's, for
-  SolidCraft's `tool-libraries` folder), and brings renamed labels up to date. `init` stays
-  Carvepath's starter, byte for byte.
+  SolidCraft's `tool-libraries` folder), and brings renamed labels up to date.
 - A copied database no longer keeps the hidden id SolidCraft gave the original (#18): an export
   carries none, and a file the page's **Open…** joins to the folder gives up an id another
   database of the folder already has. SolidCraft gives a database with no id a fresh one the next

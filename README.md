@@ -6,10 +6,12 @@ material database SolidCraft keeps beside it. It was called tooldb up to 0.2.0. 
 database in the browser, from a terminal, or from a script — without SolidCraft anywhere in sight.
 
 The files are interchangeable: a database written here opens in Carvepath's Tool Database panel,
-and one written there opens here, byte for byte. The starter set produced by `camcarve-vault init` is
-Carvepath's starter set, byte for byte — the router bits and the laser group alike, the very
-bytes Carvepath 0.5.0's engine writes for its own starter (which has carried the laser since
-0.3.0).
+and one written there opens here, byte for byte. Carvepath reads the starters too.
+
+The starters are SolidCraft's own files, byte for byte (`starters/`), so a new user has the same
+things to work from in both: 19 materials, two machines (Generic GRBL router and xTool D1 Pro) and
+14 tools with cutting data, the bits on the router and the laser on the D1. `camcarve-vault init`
+makes a database with the tools.
 
 ## Build
 
@@ -74,7 +76,7 @@ is native-only; the wasm build keeps the CLI, since wasm has no sockets to serve
 ## Use
 
 ```
-camcarve-vault init    [FILE] [--empty] [--force]     make a new database (Carvepath's starter set, or --empty)
+camcarve-vault init    [FILE] [--empty] [--force]     make a new database (the starter tools, or --empty)
 camcarve-vault list    [FILE] [--group G] [--machine M] [--json]
 camcarve-vault show    [FILE] KEY [--machine M]       one tool in full, with its raw JSON
 camcarve-vault add     [FILE] --name NAME [options]   add a tool
@@ -184,8 +186,8 @@ without one, from an older file or from Carvepath, goes by its name. The Vault f
   as it is.
 - The files are found beside the database, or, for a database in SolidCraft's own
   `tool-libraries` folder, in the data folder above it.
-- `init` and a new database from the page are Carvepath's starter set, byte for byte: nothing is
-  linked there.
+- `init` and a new database from the page are SolidCraft's starter tools, byte for byte, which come
+  linked to its starter machines and materials.
 
 SolidCraft also gives each tool database a hidden top-level `id`, which a design and a machine
 link to it by, so its file can be renamed. The Vault keeps it, and never lets two files share one:
@@ -263,8 +265,7 @@ the wasm build imports too.
 - **Output shape matches Carvepath exactly**: pretty JSON, no trailing newline, same field names,
   same defaults, same id scheme (`6-mm-upcut`, then `-2`, …). Verified byte-for-byte against
   carvepath 0.2.4's engine in both directions, the laser fields carvepath 0.3.0 and later add
-  against the engine's own source, and the whole starter set — bits and laser — against
-  carvepath 0.5.0's engine.
+  against the engine's own source. The starters are SolidCraft's, byte for byte.
 
 ## The format, and why it is duplicated
 
@@ -307,10 +308,9 @@ cargo test                                # unit + end-to-end (real binary, real
 cargo clippy --all-targets -- -D warnings
 ```
 
-`tests/db.rs` pins the format against a hand-written Carvepath file, and the starter set byte
-for byte against `tests/data/carvepath-starter.json` — it is byte for byte what Carvepath 0.5.0's
-engine `starter().to_text()` writes, bits and laser alike (regenerate it from the Vault's
-`starter().to_text()` when the set changes, and re-check it against the engine's). `tests/cli.rs`
+`tests/db.rs` pins the format against a hand-written Carvepath file and against
+`tests/data/carvepath-starter.json`, which Carvepath 0.5.0's engine wrote, and holds the starters to
+SolidCraft's files in `starters/`. To change a starter, change SolidCraft's and copy its file here. `tests/cli.rs`
 drives the actual binary; `tests/server.rs` drives the web API over
 real sockets, cross-site and oversized requests and stale saves included.
 

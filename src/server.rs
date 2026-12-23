@@ -87,7 +87,7 @@ pub fn run(dir: PathBuf, port: u16, open_browser: bool) -> std::io::Result<()> {
     }
     let listener = TcpListener::bind(("127.0.0.1", port))?;
     let addr = listener.local_addr()?;
-    println!("tooldb UI  ->  http://{addr}");
+    println!("CAMCarve Vault  ->  http://{addr}");
     println!("databases in  {}", dir.display());
     if open_browser {
         open_in_browser(&format!("http://{addr}"));

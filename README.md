@@ -1,11 +1,12 @@
-# tooldb
+# CAMCarve Vault
 
-A standalone manager for [Carvepath](https://github.com/CAMCarve/Carvepath) tool database files —
-the plain-JSON library the Carvepath SolidCraft plugins keep your cutters in. Manage a shop's tool
+The standalone manager for a shop's tool databases and materials: the plain-JSON tool library the
+[Carvepath](https://github.com/CAMCarve/Carvepath) SolidCraft plugins keep your cutters in, and the
+material database SolidCraft keeps beside it. It was called tooldb up to 0.2.0. Manage a shop's tool
 database in the browser, from a terminal, or from a script — without SolidCraft anywhere in sight.
 
 The files are interchangeable: a database written here opens in Carvepath's Tool Database panel,
-and one written there opens here, byte for byte. The starter set produced by `tooldb init` is
+and one written there opens here, byte for byte. The starter set produced by `camcarve-vault init` is
 Carvepath's starter set, byte for byte — the router bits and the laser group alike, the very
 bytes Carvepath 0.5.0's engine writes for its own starter (which has carried the laser since
 0.3.0).
@@ -15,16 +16,16 @@ bytes Carvepath 0.5.0's engine writes for its own starter (which has carried the
 Rust 1.100+, two lines:
 
 ```sh
-cargo build --release                 # native binary: target/release/tooldb
+cargo build --release                 # native binary: target/release/camcarve-vault
 cargo build --release --target wasm32-wasip2
-cp target/wasm32-wasip2/release/tooldb.wasm dist/tooldb.wasm
+cp target/wasm32-wasip2/release/camcarve-vault.wasm dist/camcarve-vault.wasm
 ```
 
 Rust ≥ 1.100's `wasm32-wasip2` emits a WebAssembly *component* directly — there is no separate
 componentize step. Run the component with any WASI 0.2.2+ runtime:
 
 ```sh
-wasmtime run --dir . dist/tooldb.wasm init shop.json
+wasmtime run --dir . dist/camcarve-vault.wasm init shop.json
 ```
 
 (`--dir .` preopens the working directory; that is the sandbox's rule, not this tool's.)
@@ -37,10 +38,10 @@ The friendlier way in — a local web app for managing a whole folder of databas
 
 ```sh
 cargo build --release
-./target/release/tooldb-ui ~/path/to/tool-databases    # opens http://127.0.0.1:8717
+./target/release/camcarve-vault-ui ~/path/to/tool-databases    # opens http://127.0.0.1:8717
 ```
 
-`tooldb-ui [FOLDER] [PORT]` — FOLDER defaults to the current directory, PORT to 8717. The server
+`camcarve-vault-ui [FOLDER] [PORT]` — FOLDER defaults to the current directory, PORT to 8717. The server
 binds to 127.0.0.1 only; nothing leaves the machine. Other web pages open in the same browser
 can't reach it either: it answers only requests addressed to `127.0.0.1` or `localhost` (no DNS
 rebinding), refuses any `Origin` but its own, and takes only `application/json` bodies (which a
@@ -73,25 +74,25 @@ is native-only; the wasm build keeps the CLI, since wasm has no sockets to serve
 ## Use
 
 ```
-tooldb init    [FILE] [--empty] [--force]     make a new database (Carvepath's starter set, or --empty)
-tooldb list    [FILE] [--group G] [--machine M] [--json]
-tooldb show    [FILE] KEY [--machine M]       one tool in full, with its raw JSON
-tooldb add     [FILE] --name NAME [options]   add a tool
-tooldb edit    [FILE] KEY [options]           change a tool; only the options you give change
-tooldb delete  [FILE] KEY [--machine M]       remove a tool
-tooldb copy    [FILE] KEY [--as NAME] [--group G] [--machine M]
-                                              default "NAME copy", in the original's group
-tooldb import  [FILE] OTHER.json [--group G]  merge another database in
-tooldb import  [FILE] TOOLS.vtdb [--group G] [--machine M]
-                                              merge a Vectric tool database in (see below)
-tooldb export  [FILE] OUT.json [--group G] [--tool KEY] [--machine M] [--force]
-tooldb check   [FILE] [--materials FILE]       validate without changing; lists warnings
-tooldb material list    [--materials FILE] [--json]
-tooldb material add     [--materials FILE] --name NAME [options]
-tooldb material edit    [--materials FILE] KEY [options] [--no-cuts-like]
-tooldb material copy    [--materials FILE] KEY [--as NAME]
-tooldb material delete  [--materials FILE] KEY
-tooldb material restore-starters [--materials FILE]
+camcarve-vault init    [FILE] [--empty] [--force]     make a new database (Carvepath's starter set, or --empty)
+camcarve-vault list    [FILE] [--group G] [--machine M] [--json]
+camcarve-vault show    [FILE] KEY [--machine M]       one tool in full, with its raw JSON
+camcarve-vault add     [FILE] --name NAME [options]   add a tool
+camcarve-vault edit    [FILE] KEY [options]           change a tool; only the options you give change
+camcarve-vault delete  [FILE] KEY [--machine M]       remove a tool
+camcarve-vault copy    [FILE] KEY [--as NAME] [--group G] [--machine M]
+                                                      default "NAME copy", in the original's group
+camcarve-vault import  [FILE] OTHER.json [--group G]  merge another database in
+camcarve-vault import  [FILE] TOOLS.vtdb [--group G] [--machine M]
+                                                      merge a Vectric tool database in (see below)
+camcarve-vault export  [FILE] OUT.json [--group G] [--tool KEY] [--machine M] [--force]
+camcarve-vault check   [FILE] [--materials FILE]       validate without changing; lists warnings
+camcarve-vault material list    [--materials FILE] [--json]
+camcarve-vault material add     [--materials FILE] --name NAME [options]
+camcarve-vault material edit    [--materials FILE] KEY [options] [--no-cuts-like]
+camcarve-vault material copy    [--materials FILE] KEY [--as NAME]
+camcarve-vault material delete  [--materials FILE] KEY
+camcarve-vault material restore-starters [--materials FILE]
 ```
 
 `FILE` defaults to `./carvepath-tools.json`. `KEY` is a tool's id, its name in any case, or its
@@ -131,21 +132,21 @@ Material options (`material add`, `material edit`):
 Examples:
 
 ```sh
-tooldb init shop.json
-tooldb add shop.json --name "6 mm upcut" --group EndMills --diameter 6 --flutes 2 \
+camcarve-vault init shop.json
+camcarve-vault add shop.json --name "6 mm upcut" --group EndMills --diameter 6 --flutes 2 \
     --cutting "MDF,My router,1.2,0.4,18000,2400,700"
-tooldb add shop.json --name "10 W laser" --kind laser --diameter 0.1 --flutes 0 \
+camcarve-vault add shop.json --name "10 W laser" --kind laser --diameter 0.1 --flutes 0 \
     --cutting "MDF,My laser,,,,300,,100,2,yes"
-tooldb edit shop.json T7 --units mm --corner-radius 1.5
-tooldb export shop.json vbits.json --group V-Bits
-tooldb import shop.json second-shop.json
+camcarve-vault edit shop.json T7 --units mm --corner-radius 1.5
+camcarve-vault export shop.json vbits.json --group V-Bits
+camcarve-vault import shop.json second-shop.json
 ```
 
 ## Materials
 
 A folder may hold `materials.json` beside its tool databases: the material database SolidCraft's
 routing keeps per user — materials with a category, other names, sheet thicknesses, notes, a hazard
-warning, the laser answer, and what each cuts like (`cuts_like`). tooldb manages it beside the tool
+warning, the laser answer, and what each cuts like (`cuts_like`). The Vault manages it beside the tool
 databases:
 
 - The `material` commands above take `--materials FILE`; by default `./materials.json`. A new
@@ -160,7 +161,7 @@ databases:
 - Removing a material in the manager removes its cutting rows and name-list entries from every tool
   database of the folder, and says how many went where. The CLI's `material delete` touches only
   `materials.json`, and says what the tool databases still hold.
-- `tooldb check` reads the folder's material database when there is one and reports where the two
+- `camcarve-vault check` reads the folder's material database when there is one and reports where the two
   kinds of file disagree: cutting rows no database material — nor any material it cuts like —
   answers (SolidCraft refuses the export for a tool whose only rows are like these), materials no
   tool holds cutting data for, and each database's top-level `materials` name list against the
@@ -172,11 +173,11 @@ SolidCraft writes an optional `material_id` beside a cutting row's `material`, a
 beside a row's or tool number's `machine`. These are the ids of its material database and of its
 machine library (`machines.json`, beside `materials.json`). A row with an id belongs to that
 material or machine whatever either is called now, so a rename keeps every tool's data. A row
-without one, from an older file or from Carvepath, goes by its name. tooldb follows the same rules:
+without one, from an older file or from Carvepath, goes by its name. The Vault follows the same rules:
 
-- `tooldb check`, the coherence report and a material's removal count a row with an id as that
+- `camcarve-vault check`, the coherence report and a material's removal count a row with an id as that
   material's, and a row without one by its name.
-- When tooldb saves an edited database, a row or number without an id gets one when its name finds
+- When the Vault saves an edited database, a row or number without an id gets one when its name finds
   exactly one material or machine. A row whose id finds its record, and whose name is none of
   that record's names, takes the record's current name, so Carvepath follows a rename too. The
   database's name list goes with it. A name another record shares, or an id nothing has, is left
@@ -187,7 +188,7 @@ without one, from an older file or from Carvepath, goes by its name. tooldb foll
   linked there.
 
 SolidCraft also gives each tool database a hidden top-level `id`, which a design and a machine
-link to it by, so its file can be renamed. tooldb keeps it, and never lets two files share one:
+link to it by, so its file can be renamed. The Vault keeps it, and never lets two files share one:
 an export carries none, and a file joining the folder whose id another database here has gives it
 up. SolidCraft gives a database with no id a fresh one when it next opens it.
 
@@ -197,8 +198,8 @@ removal described above is the one action here that edits the tool databases the
 
 ## Vectric tool databases
 
-A VCarve or Aspire (version 11 and later) tool database, a `.vtdb` file, can come into tooldb two
-ways: **Open…** in the web UI makes a new database from it, and `tooldb import shop.json
+A VCarve or Aspire (version 11 and later) tool database, a `.vtdb` file, can come into the Vault two
+ways: **Open…** in the web UI makes a new database from it, and `camcarve-vault import shop.json
 tools.vtdb --machine "My router"` merges it into one you have. `--machine` puts the Vectric
 machine's tool numbers and cutting data on your Carvepath machine; without it they stay on the
 Vectric machine's name (`ShopBot`, say), which Carvepath's Tool Database panel can pick.
@@ -220,7 +221,7 @@ What comes over:
 
 What doesn't, and is listed after the import: form tools and diamond drags (Carvepath can't cut
 with them), cutting rows missing a feed, speed or pass depth, and repeated tool numbers. A row
-with no stepover gets 0.4. tooldb reads the SQLite file itself (`src/sqlite.rs`, read-only), so
+with no stepover gets 0.4. The Vault reads the SQLite file itself (`src/sqlite.rs`, read-only), so
 the wasm build imports too.
 
 ## Guarantees
@@ -229,7 +230,7 @@ the wasm build imports too.
   empty names, zero or NaN diameters, zero feeds, a laser row without its speed, or with a power
   not above 0 or not at most 100 — is caught here first, and a refused operation never touches
   the file.
-- **tooldb makes nothing Carvepath would quietly get wrong**, though Carvepath itself accepts it:
+- **The Vault makes nothing Carvepath would quietly get wrong**, though Carvepath itself accepts it:
   - V-bit and tapered ball nose angles above 0° and below 180°; drill points above 0°, at most
     180°;
   - a V-bit's tip narrower than the bit, a tapered ball nose's tip radius under half the
@@ -245,13 +246,13 @@ the wasm build imports too.
     laser's row only for its speed and its power.
 
   Problems already in a file are left alone until you change that part of the tool, so a file
-  Carvepath wrote never becomes uneditable here; `tooldb check` lists them as warnings.
+  Carvepath wrote never becomes uneditable here; `camcarve-vault check` lists them as warnings.
 - **Writes are atomic and durable**: check, then write a hidden temporary file beside the
   database, flush it to disk, give it the original's permissions, then rename it into place. An
   interrupted or refused write never leaves a half-written database where a good one was.
 - **`export` never overwrites by surprise**: not the database being exported, and not an
   existing file without `--force`.
-- **Fields tooldb doesn't know are kept.** If a newer Carvepath adds fields, a save here writes
+- **Fields the Vault doesn't know are kept.** If a newer Carvepath adds fields, a save here writes
   them back unchanged instead of dropping them.
 - **Carvepath's format never changes.** What Carvepath reads is the library file — its material
   name list and cutting rows — and that shape is unchanged; Carvepath needs nothing from the
@@ -308,7 +309,7 @@ cargo clippy --all-targets -- -D warnings
 
 `tests/db.rs` pins the format against a hand-written Carvepath file, and the starter set byte
 for byte against `tests/data/carvepath-starter.json` — it is byte for byte what Carvepath 0.5.0's
-engine `starter().to_text()` writes, bits and laser alike (regenerate it from tooldb's
+engine `starter().to_text()` writes, bits and laser alike (regenerate it from the Vault's
 `starter().to_text()` when the set changes, and re-check it against the engine's). `tests/cli.rs`
 drives the actual binary; `tests/server.rs` drives the web API over
 real sockets, cross-site and oversized requests and stale saves included.
@@ -317,8 +318,8 @@ real sockets, cross-site and oversized requests and stale saves included.
 
 Push a tag `vX.Y.Z` matching `Cargo.toml`'s version, with a `## X.Y.Z` section in
 `CHANGELOG.md` (its release notes). `.github/workflows/release.yml` tests on Linux, macOS and
-Windows, then publishes `tooldb` and `tooldb-ui` for Linux (x86_64), macOS (Apple silicon and
-Intel) and Windows (x86_64), the CLI as `tooldb-X.Y.Z.wasm`, and `SHA256SUMS`. Run the workflow
+Windows, then publishes `camcarve-vault` and `camcarve-vault-ui` for Linux (x86_64), macOS (Apple silicon and
+Intel) and Windows (x86_64), the CLI as `camcarve-vault-X.Y.Z.wasm`, and `SHA256SUMS`. Run the workflow
 by hand to build everything without publishing.
 
 ## License

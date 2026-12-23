@@ -1,56 +1,56 @@
-//! The tooldb command line: load a database, run one command, check, and write it back atomically.
+//! The CAMCarve Vault command line: load a database, run one command, check, and write it back atomically.
 //!
 //! Exit codes: 0 success, 1 an error (missing file, bad spec, refused change), 2 usage.
 
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
-use tooldb::db::{Cutting, Library, ToolKind, Units, DEFAULT_FILE};
-use tooldb::ops::{self, ToolSpec};
+use camcarve_vault::db::{Cutting, Library, ToolKind, Units, DEFAULT_FILE};
+use camcarve_vault::ops::{self, ToolSpec};
 
 const USAGE: &str = "\
-tooldb — manage Carvepath tool database files
+CAMCarve Vault — manage Carvepath tool databases and their materials
 
 usage:
-  tooldb init    [FILE] [--empty] [--force]     make a new database (starter set, or --empty)
-  tooldb list    [FILE] [--group G] [--machine M] [--json]
-                                                list tools
-  tooldb show    [FILE] KEY [--machine M]       one tool in full
-  tooldb add     [FILE] --name NAME [options]   add a tool
-  tooldb edit    [FILE] KEY [options]           change a tool; only given options change
-  tooldb delete  [FILE] KEY [--machine M]       remove a tool
-  tooldb copy    [FILE] KEY [--as NAME] [--group G] [--machine M]
-                                                copy a tool (default name: \"NAME copy\";
-                                                default group: the original's)
-  tooldb import  [FILE] OTHER.json [--group G]  merge another database in
-  tooldb import  [FILE] TOOLS.vtdb [--group G] [--machine M]
-                                                merge a Vectric (VCarve, Aspire) tool database
-                                                in; --machine M puts its numbers and cutting
-                                                data on your machine M
-  tooldb export  [FILE] OUT.json [--group G] [--tool KEY] [--machine M] [--force]
-                                                write a copy, whole or filtered (--force
-                                                replaces an existing OUT.json)
-  tooldb check   [FILE] [--materials FILE]      validate without changing; lists warnings,
-                                                 and with the folder's material database,
-                                                 where the two files disagree
+  camcarve-vault init    [FILE] [--empty] [--force]     make a new database (starter set, or --empty)
+  camcarve-vault list    [FILE] [--group G] [--machine M] [--json]
+                                                        list tools
+  camcarve-vault show    [FILE] KEY [--machine M]       one tool in full
+  camcarve-vault add     [FILE] --name NAME [options]   add a tool
+  camcarve-vault edit    [FILE] KEY [options]           change a tool; only given options change
+  camcarve-vault delete  [FILE] KEY [--machine M]       remove a tool
+  camcarve-vault copy    [FILE] KEY [--as NAME] [--group G] [--machine M]
+                                                        copy a tool (default name: \"NAME copy\";
+                                                        default group: the original's)
+  camcarve-vault import  [FILE] OTHER.json [--group G]  merge another database in
+  camcarve-vault import  [FILE] TOOLS.vtdb [--group G] [--machine M]
+                                                        merge a Vectric (VCarve, Aspire) tool database
+                                                        in; --machine M puts its numbers and cutting
+                                                        data on your machine M
+  camcarve-vault export  [FILE] OUT.json [--group G] [--tool KEY] [--machine M] [--force]
+                                                        write a copy, whole or filtered (--force
+                                                        replaces an existing OUT.json)
+  camcarve-vault check   [FILE] [--materials FILE]      validate without changing; lists warnings,
+                                                         and with the folder's material database,
+                                                         where the two files disagree
 
 material commands — the folder's materials.json, or --materials FILE:
-  tooldb material list [--materials FILE] [--json]
-                                                 list the materials, with how much of the
-                                                 folder's tool databases use them
-  tooldb material add [--materials FILE] --name NAME [options]
-                                                 add a material; makes the file with the
-                                                 starter set if the folder has none yet
-  tooldb material edit [--materials FILE] KEY [options] [--no-cuts-like]
-                                                 change a material; only given options change
-  tooldb material copy [--materials FILE] KEY [--as NAME]
-                                                 copy a material (default name: \"NAME copy\")
-  tooldb material delete [--materials FILE] KEY
-                                                 remove a material from materials.json, and
-                                                 say what the tool databases still hold
-  tooldb material restore-starters [--materials FILE]
-                                                 make the database with the starter set, or
-                                                 add the starters it lacks
+  camcarve-vault material list [--materials FILE] [--json]
+                                                         list the materials, with how much of the
+                                                         folder's tool databases use them
+  camcarve-vault material add [--materials FILE] --name NAME [options]
+                                                         add a material; makes the file with the
+                                                         starter set if the folder has none yet
+  camcarve-vault material edit [--materials FILE] KEY [options] [--no-cuts-like]
+                                                         change a material; only given options change
+  camcarve-vault material copy [--materials FILE] KEY [--as NAME]
+                                                         copy a material (default name: \"NAME copy\")
+  camcarve-vault material delete [--materials FILE] KEY
+                                                         remove a material from materials.json, and
+                                                         say what the tool databases still hold
+  camcarve-vault material restore-starters [--materials FILE]
+                                                         make the database with the starter set, or
+                                                         add the starters it lacks
 
 options for material add and edit:
   --name NAME            material name (add: required; edit: rename)
@@ -95,14 +95,14 @@ KEY: its id, its name, or one of its other names (any case); the material databa
 defaults to ./materials.json — the file a folder holds beside its tool databases.
 
 examples:
-  tooldb init shop.json
-  tooldb add shop.json --name \"6 mm upcut\" --group EndMills --diameter 6 --flutes 2 \\
+  camcarve-vault init shop.json
+  camcarve-vault add shop.json --name \"6 mm upcut\" --group EndMills --diameter 6 --flutes 2 \\
       --cutting \"MDF,My router,1.2,0.4,18000,2400,700\"
-  tooldb add shop.json --name \"10 W laser\" --kind laser --diameter 0.1 --flutes 0 \\
+  camcarve-vault add shop.json --name \"10 W laser\" --kind laser --diameter 0.1 --flutes 0 \\
       --cutting \"MDF,My laser,,,,300,,100,2,yes\"
-  tooldb list shop.json --machine \"My router\"
-  tooldb edit shop.json T7 --diameter 6.35 --units mm
-  tooldb material add --name \"Baltic birch\" --category wood --thickness 12 --thickness 3/4in
+  camcarve-vault list shop.json --machine \"My router\"
+  camcarve-vault edit shop.json T7 --diameter 6.35 --units mm
+  camcarve-vault material add --name \"Baltic birch\" --category wood --thickness 12 --thickness 3/4in
 ";
 
 fn main() -> ExitCode {
@@ -110,7 +110,7 @@ fn main() -> ExitCode {
     match run(&args) {
         Ok(code) => code,
         Err(msg) => {
-            eprintln!("tooldb: {msg}");
+            eprintln!("camcarve-vault: {msg}");
             ExitCode::FAILURE
         }
     }
@@ -271,8 +271,8 @@ impl Cli {
 
     /// The file and the tool key for the commands that name one (`show`, `edit`, `delete`,
     /// `copy`). The file is the first positional when it looks like a path — it ends in `.json`
-    /// or exists — so `tooldb show T3` works against the default file while
-    /// `tooldb show shop.json T3` still says what it means.
+    /// or exists — so `camcarve-vault show T3` works against the default file while
+    /// `camcarve-vault show shop.json T3` still says what it means.
     fn file_and_key(&self) -> Result<(PathBuf, &str), String> {
         let default = PathBuf::from(DEFAULT_FILE);
         match self.positionals.len() {
@@ -340,16 +340,16 @@ fn load(path: &Path) -> Result<Library, String> {
     match std::fs::read_to_string(path) {
         Ok(text) => Library::parse(&text),
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
-            Err(format!("no such file: {} — make one first with `tooldb init {}`", path.display(), path.display()))
+            Err(format!("no such file: {} — make one first with `camcarve-vault init {}`", path.display(), path.display()))
         }
         Err(e) => Err(format!("{} can't be read: {e}", path.display())),
     }
 }
 
 /// Check, link to the folder's materials and machines, then write atomically (see
-/// `tooldb::store::save_edited`).
+/// `camcarve_vault::store::save_edited`).
 fn save(path: &Path, lib: &Library) -> Result<(), String> {
-    tooldb::store::save_edited(path, lib).map(|_| ())
+    camcarve_vault::store::save_edited(path, lib).map(|_| ())
 }
 
 // ---------------------------------------------------------------- commands ----
@@ -364,7 +364,7 @@ fn resolve_id(lib: &Library, cli: &Cli, key: &str) -> Result<String, String> {
     }
     if machine.is_empty() {
         if let Ok(n) = key.trim().trim_start_matches(['T', 't', '#']).parse::<u32>() {
-            let hits: Vec<&tooldb::db::LibTool> = lib.tools().map(|(_, t)| t).filter(|t| t.has_number(n)).collect();
+            let hits: Vec<&camcarve_vault::db::LibTool> = lib.tools().map(|(_, t)| t).filter(|t| t.has_number(n)).collect();
             match hits.len() {
                 1 => return Ok(hits[0].id.clone()),
                 2.. => return Err(format!("number {n} is on more than one tool; pass --machine to say which")),
@@ -380,9 +380,9 @@ fn cmd_init(cli: &Cli) -> Result<ExitCode, String> {
     if path.exists() && !cli.has("force") {
         return Err(format!("{} already exists; pass --force to replace it", path.display()));
     }
-    let lib = if cli.has("empty") { Library::default() } else { tooldb::starter::starter() };
+    let lib = if cli.has("empty") { Library::default() } else { camcarve_vault::starter::starter() };
     // A new database is the starter set as Carvepath writes it: nothing linked.
-    tooldb::store::save(&path, &lib)?;
+    camcarve_vault::store::save(&path, &lib)?;
     println!("{} — {} tools in {} groups", path.display(), lib.tool_count(), lib.groups.len());
     Ok(ExitCode::SUCCESS)
 }
@@ -390,7 +390,7 @@ fn cmd_init(cli: &Cli) -> Result<ExitCode, String> {
 fn cmd_list(cli: &Cli) -> Result<ExitCode, String> {
     let lib = load(&cli.file())?;
     let machine = cli.get("machine").unwrap_or("").trim().to_string();
-    let rows: Vec<(&str, &tooldb::db::LibTool, Option<u32>)> = lib
+    let rows: Vec<(&str, &camcarve_vault::db::LibTool, Option<u32>)> = lib
         .tools()
         .filter(|(g, _)| match cli.get("group") {
             Some(want) => g.name.eq_ignore_ascii_case(want.trim()),
@@ -648,11 +648,11 @@ fn cmd_copy(cli: &Cli) -> Result<ExitCode, String> {
 fn cmd_import(cli: &Cli) -> Result<ExitCode, String> {
     let path = cli.file();
     let mut lib = load(&path)?;
-    let other = cli.positionals.get(1).ok_or("which file? give the database to import, e.g. `tooldb import shop.json other.json`")?;
+    let other = cli.positionals.get(1).ok_or("which file? give the database to import, e.g. `camcarve-vault import shop.json other.json`")?;
     let bytes = std::fs::read(other).map_err(|e| format!("{other} can't be read: {e}"))?;
     let mut vectric_notes = Vec::new();
-    let other = if tooldb::vectric::is_vtdb(&bytes) {
-        let mut v = tooldb::vectric::read(&bytes).map_err(|e| format!("{other}: {e}"))?;
+    let other = if camcarve_vault::vectric::is_vtdb(&bytes) {
+        let mut v = camcarve_vault::vectric::read(&bytes).map_err(|e| format!("{other}: {e}"))?;
         if let Some(m) = cli.get("machine") {
             v.rename_machines(m);
         }
@@ -691,7 +691,7 @@ fn cmd_import(cli: &Cli) -> Result<ExitCode, String> {
 fn cmd_export(cli: &Cli) -> Result<ExitCode, String> {
     let path = cli.file();
     let lib = load(&path)?;
-    let out_path = cli.positionals.get(1).ok_or("where to? give the file to write, e.g. `tooldb export shop.json subset.json`")?;
+    let out_path = cli.positionals.get(1).ok_or("where to? give the file to write, e.g. `camcarve-vault export shop.json subset.json`")?;
     let groups: Vec<String> = cli.all("group").into_iter().map(str::to_string).collect();
     // Resolve each --tool key the same way show/edit do (id, name, or number with the
     // any-machine fallback), then export by id, which needs no machine.
@@ -704,7 +704,7 @@ fn cmd_export(cli: &Cli) -> Result<ExitCode, String> {
     if out_file.exists() && !cli.has("force") {
         return Err(format!("{out_path} already exists; pass --force to replace it"));
     }
-    let out = tooldb::ops::export(&lib, "", &groups, &keys)?;
+    let out = camcarve_vault::ops::export(&lib, "", &groups, &keys)?;
     save(out_file, &out)?;
     println!("wrote {} tools to {out_path}", out.tool_count());
     Ok(ExitCode::SUCCESS)
@@ -739,9 +739,9 @@ fn cmd_check(cli: &Cli) -> Result<ExitCode, String> {
                 return Ok(ExitCode::SUCCESS);
             }
         };
-        let (libs, notes) = tooldb::coherence::scan_folder(folder_of(&path), tooldb::materials::MATERIALS_FILE);
+        let (libs, notes) = camcarve_vault::coherence::scan_folder(folder_of(&path), camcarve_vault::materials::MATERIALS_FILE);
         let pairs: Vec<(&str, &Library)> = libs.iter().map(|(n, l)| (n.as_str(), l)).collect();
-        let report = tooldb::coherence::report(&pairs, &mats);
+        let report = camcarve_vault::coherence::report(&pairs, &mats);
         for n in &notes {
             eprintln!("note: {n}");
         }
@@ -759,12 +759,12 @@ fn cmd_check(cli: &Cli) -> Result<ExitCode, String> {
 
 /// The materials file a command works on: `--materials FILE`, or `materials.json` in the cwd.
 fn materials_file(cli: &Cli) -> PathBuf {
-    cli.get("materials").map(PathBuf::from).unwrap_or_else(|| PathBuf::from(tooldb::materials::MATERIALS_FILE))
+    cli.get("materials").map(PathBuf::from).unwrap_or_else(|| PathBuf::from(camcarve_vault::materials::MATERIALS_FILE))
 }
 
 /// The folder's material database: `materials.json` beside a file, when the folder holds one.
 fn folder_materials(file: &Path) -> Option<PathBuf> {
-    let guess = folder_of(file).join(tooldb::materials::MATERIALS_FILE);
+    let guess = folder_of(file).join(camcarve_vault::materials::MATERIALS_FILE);
     guess.exists().then_some(guess)
 }
 
@@ -773,11 +773,11 @@ fn folder_of(file: &Path) -> &Path {
     file.parent().filter(|d| !d.as_os_str().is_empty()).unwrap_or(Path::new("."))
 }
 
-fn load_materials(path: &Path) -> Result<tooldb::materials::Materials, String> {
+fn load_materials(path: &Path) -> Result<camcarve_vault::materials::Materials, String> {
     match std::fs::read_to_string(path) {
-        Ok(text) => tooldb::materials::Materials::parse(&text),
+        Ok(text) => camcarve_vault::materials::Materials::parse(&text),
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => Err(format!(
-            "no such file: {} — make one with the starter set: `tooldb material restore-starters --materials {}`",
+            "no such file: {} — make one with the starter set: `camcarve-vault material restore-starters --materials {}`",
             path.display(),
             path.display()
         )),
@@ -785,23 +785,23 @@ fn load_materials(path: &Path) -> Result<tooldb::materials::Materials, String> {
     }
 }
 
-fn parse_category(s: &str) -> Result<tooldb::materials::MaterialCategory, String> {
+fn parse_category(s: &str) -> Result<camcarve_vault::materials::MaterialCategory, String> {
     match s.trim().to_ascii_lowercase().as_str() {
-        "wood" => Ok(tooldb::materials::MaterialCategory::Wood),
-        "plastic" => Ok(tooldb::materials::MaterialCategory::Plastic),
-        "metal" => Ok(tooldb::materials::MaterialCategory::Metal),
-        "foam" => Ok(tooldb::materials::MaterialCategory::Foam),
-        "composite" => Ok(tooldb::materials::MaterialCategory::Composite),
-        "other" => Ok(tooldb::materials::MaterialCategory::Other),
+        "wood" => Ok(camcarve_vault::materials::MaterialCategory::Wood),
+        "plastic" => Ok(camcarve_vault::materials::MaterialCategory::Plastic),
+        "metal" => Ok(camcarve_vault::materials::MaterialCategory::Metal),
+        "foam" => Ok(camcarve_vault::materials::MaterialCategory::Foam),
+        "composite" => Ok(camcarve_vault::materials::MaterialCategory::Composite),
+        "other" => Ok(camcarve_vault::materials::MaterialCategory::Other),
         _ => Err(format!("'{s}' is not a category; use wood, plastic, metal, foam, composite or other")),
     }
 }
 
-fn parse_laser(s: &str) -> Result<tooldb::materials::LaserUse, String> {
+fn parse_laser(s: &str) -> Result<camcarve_vault::materials::LaserUse, String> {
     match s.trim().to_ascii_lowercase().as_str() {
-        "yes" => Ok(tooldb::materials::LaserUse::Yes),
-        "no" => Ok(tooldb::materials::LaserUse::No),
-        "unknown" => Ok(tooldb::materials::LaserUse::Unknown),
+        "yes" => Ok(camcarve_vault::materials::LaserUse::Yes),
+        "no" => Ok(camcarve_vault::materials::LaserUse::No),
+        "unknown" => Ok(camcarve_vault::materials::LaserUse::Unknown),
         _ => Err(format!("'{s}' is not a laser answer; use yes, no or unknown")),
     }
 }
@@ -834,16 +834,16 @@ fn material_spec(cli: &Cli) -> Result<ops::MaterialSpec, String> {
 }
 
 /// The folder's tool databases beside a materials file, for the usage counts and the delete note.
-fn folder_libs(mat_path: &Path) -> (Vec<(String, tooldb::db::Library)>, Vec<String>) {
-    tooldb::coherence::scan_folder(folder_of(mat_path), tooldb::materials::MATERIALS_FILE)
+fn folder_libs(mat_path: &Path) -> (Vec<(String, camcarve_vault::db::Library)>, Vec<String>) {
+    camcarve_vault::coherence::scan_folder(folder_of(mat_path), camcarve_vault::materials::MATERIALS_FILE)
 }
 
 fn cmd_material_list(cli: &Cli) -> Result<ExitCode, String> {
     let path = materials_file(cli);
     let db = load_materials(&path)?;
     let (libs, notes) = folder_libs(&path);
-    let pairs: Vec<(&str, &tooldb::db::Library)> = libs.iter().map(|(n, l)| (n.as_str(), l)).collect();
-    let report = tooldb::coherence::report(&pairs, &db);
+    let pairs: Vec<(&str, &camcarve_vault::db::Library)> = libs.iter().map(|(n, l)| (n.as_str(), l)).collect();
+    let report = camcarve_vault::coherence::report(&pairs, &db);
     for n in &notes {
         eprintln!("note: {n}");
     }
@@ -869,14 +869,14 @@ fn cmd_material_list(cli: &Cli) -> Result<ExitCode, String> {
     }
     if db.materials.is_empty() {
         println!(
-            "no materials in {} — `tooldb material restore-starters --materials {}` fills it with the starter set",
+            "no materials in {} — `camcarve-vault material restore-starters --materials {}` fills it with the starter set",
             path.display(),
             path.display()
         );
         return Ok(ExitCode::SUCCESS);
     }
     // Columns: name, category, laser, cuts like, tools, rows. Widths follow the widest cell.
-    let like = |m: &tooldb::materials::Material| {
+    let like = |m: &camcarve_vault::materials::Material| {
         m.cuts_like.as_deref().and_then(|id| db.materials.iter().find(|x| x.id == id)).map(|l| l.name.clone()).unwrap_or_default()
     };
     let cells: Vec<[String; 6]> = db
@@ -909,10 +909,10 @@ fn cmd_material_add(cli: &Cli) -> Result<ExitCode, String> {
     let path = materials_file(cli);
     // A folder with no materials file gets one made with the starter set: a new materials
     // database is never empty (SolidCraft never re-seeds a file that is there).
-    let (mut db, made) = if path.exists() { (load_materials(&path)?, false) } else { (tooldb::materials::starter_materials(), true) };
+    let (mut db, made) = if path.exists() { (load_materials(&path)?, false) } else { (camcarve_vault::materials::starter_materials(), true) };
     let s = material_spec(cli)?;
     let id = ops::mat_add(&mut db, &s)?;
-    tooldb::store::save_materials(&path, &db)?;
+    camcarve_vault::store::save_materials(&path, &db)?;
     if made {
         println!("made {} with the {} starter materials", path.display(), db.materials.len() - 1);
     }
@@ -926,7 +926,7 @@ fn cmd_material_edit(cli: &Cli) -> Result<ExitCode, String> {
     let key = cli.positionals.first().ok_or("which material? give its id, name, or another name")?;
     let s = material_spec(cli)?;
     ops::mat_edit(&mut db, key, &s)?;
-    tooldb::store::save_materials(&path, &db)?;
+    camcarve_vault::store::save_materials(&path, &db)?;
     println!("updated {key}");
     Ok(ExitCode::SUCCESS)
 }
@@ -936,7 +936,7 @@ fn cmd_material_copy(cli: &Cli) -> Result<ExitCode, String> {
     let mut db = load_materials(&path)?;
     let key = cli.positionals.first().ok_or("which material? give its id, name, or another name")?;
     let new_id = ops::mat_copy(&mut db, key, cli.get("as"))?;
-    tooldb::store::save_materials(&path, &db)?;
+    camcarve_vault::store::save_materials(&path, &db)?;
     println!("copied {key} as {new_id}");
     Ok(ExitCode::SUCCESS)
 }
@@ -948,18 +948,18 @@ fn cmd_material_delete(cli: &Cli) -> Result<ExitCode, String> {
     // Its names before it goes, to say what the folder's tool databases still hold.
     let (id, names): (String, Vec<String>) = db.find(key).map(|m| (m.id.clone(), m.names().map(str::to_string).collect())).unwrap_or_default();
     let unlinked = ops::mat_delete(&mut db, key)?;
-    tooldb::store::save_materials(&path, &db)?;
+    camcarve_vault::store::save_materials(&path, &db)?;
     println!("deleted {key}");
     if !unlinked.is_empty() {
         println!("no longer cut like: {}", unlinked.join(", "));
     }
     let (libs, _) = folder_libs(&path);
-    let pairs: Vec<(&str, &tooldb::db::Library)> = libs.iter().map(|(n, l)| (n.as_str(), l)).collect();
-    let left = tooldb::coherence::rows_naming(&pairs, &id, &names);
+    let pairs: Vec<(&str, &camcarve_vault::db::Library)> = libs.iter().map(|(n, l)| (n.as_str(), l)).collect();
+    let left = camcarve_vault::coherence::rows_naming(&pairs, &id, &names);
     let rows: usize = left.iter().map(|(_, n)| n).sum();
     if rows > 0 {
         let files: Vec<String> = left.iter().map(|(f, n)| format!("{f} ({n})")).collect();
-        println!("note: {} cutting rows in the tool databases still name it — {} — `tooldb check --materials {}` lists them; the web UI's Materials manager removes them", rows, files.join(", "), path.display());
+        println!("note: {} cutting rows in the tool databases still name it — {} — `camcarve-vault check --materials {}` lists them; the web UI's Materials manager removes them", rows, files.join(", "), path.display());
     }
     Ok(ExitCode::SUCCESS)
 }
@@ -967,9 +967,9 @@ fn cmd_material_delete(cli: &Cli) -> Result<ExitCode, String> {
 fn cmd_material_restore(cli: &Cli) -> Result<ExitCode, String> {
     let path = materials_file(cli);
     // Making the file is restoring into it: a new materials database gets the starter set.
-    let mut db = if path.exists() { load_materials(&path)? } else { tooldb::materials::Materials::default() };
+    let mut db = if path.exists() { load_materials(&path)? } else { camcarve_vault::materials::Materials::default() };
     let (added, skipped) = ops::mat_restore(&mut db);
-    tooldb::store::save_materials(&path, &db)?;
+    camcarve_vault::store::save_materials(&path, &db)?;
     if added.is_empty() {
         println!("every starter material is already in {}", path.display());
     } else {
@@ -991,13 +991,13 @@ fn run_material(args: &[String]) -> Result<ExitCode, String> {
         return Ok(ExitCode::SUCCESS);
     }
     let Some(spec) = material_flags(sub) else {
-        eprint!("tooldb: 'material {sub}' is not a command; try list, add, edit, copy, delete or restore-starters\n\n{USAGE}");
+        eprint!("camcarve-vault: 'material {sub}' is not a command; try list, add, edit, copy, delete or restore-starters\n\n{USAGE}");
         return Ok(ExitCode::from(2));
     };
     let cli = match Cli::parse(sub, &args[1..], &spec) {
         Ok(cli) => cli,
         Err(msg) => {
-            eprintln!("tooldb: material {sub}: {msg}\nrun `tooldb --help` for usage");
+            eprintln!("camcarve-vault: material {sub}: {msg}\nrun `camcarve-vault --help` for usage");
             return Ok(ExitCode::from(2));
         }
     };
@@ -1026,7 +1026,7 @@ fn run(args: &[String]) -> Result<ExitCode, String> {
         return run_material(&args[1..]);
     }
     let Some(spec) = flags_for(command) else {
-        eprint!("tooldb: '{command}' is not a command\n\n{USAGE}");
+        eprint!("camcarve-vault: '{command}' is not a command\n\n{USAGE}");
         return Ok(ExitCode::from(2));
     };
     if args[1..].iter().any(|a| a == "--help" || a == "-h") {
@@ -1036,7 +1036,7 @@ fn run(args: &[String]) -> Result<ExitCode, String> {
     let cli = match Cli::parse(command, &args[1..], &spec) {
         Ok(cli) => cli,
         Err(msg) => {
-            eprintln!("tooldb: {msg}\nrun `tooldb --help` for usage");
+            eprintln!("camcarve-vault: {msg}\nrun `camcarve-vault --help` for usage");
             return Ok(ExitCode::from(2));
         }
     };

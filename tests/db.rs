@@ -1,8 +1,8 @@
 //! Unit tests for the format and the operations, without a file or a process involved.
 
-use tooldb::db::{Cutting, Library, Number, ToolKind, Units, VERSION};
-use tooldb::ops::{self, ToolSpec};
-use tooldb::starter::starter;
+use camcarve_vault::db::{Cutting, Library, Number, ToolKind, Units, VERSION};
+use camcarve_vault::ops::{self, ToolSpec};
+use camcarve_vault::starter::starter;
 
 /// A database exactly as Carvepath writes it, field names and all: this is the compatibility
 /// contract. If Carvepath changes the format, this fixture and db.rs change together.
@@ -494,7 +494,7 @@ fn export_filters_by_group_and_key() {
 #[test]
 fn an_export_carries_no_hidden_id() {
     let mut lib = starter();
-    lib.extra.insert(tooldb::db::LIBRARY_ID.to_string(), serde_json::json!("AAAA"));
+    lib.extra.insert(camcarve_vault::db::LIBRARY_ID.to_string(), serde_json::json!("AAAA"));
     assert_eq!(lib.hidden_id(), Some("AAAA"));
     for out in [ops::export(&lib, "", &[], &[]), ops::export(&lib, "", &["V-Bits".to_string()], &[])] {
         let out = out.expect("exported");
@@ -562,8 +562,8 @@ fn material_manager_add_and_remove() {
 }
 // ------------------------------------------------------- review fixes, Dec 2026 ----
 
-/// tooldb's starter set: byte for byte what Carvepath 0.5.0's engine `starter().to_text()`
-/// writes — the router bits and the laser group alike. Regenerate it from tooldb's
+/// The Vault's starter set: byte for byte what Carvepath 0.5.0's engine `starter().to_text()`
+/// writes — the router bits and the laser group alike. Regenerate it from the Vault's
 /// `starter().to_text()` when the set changes; this pins the starter byte for byte.
 const STARTER_GOLDEN: &str = include_str!("data/carvepath-starter.json");
 
@@ -635,12 +635,12 @@ fn impossible_geometry_and_cutting_are_refused() {
 
 #[test]
 fn an_old_problem_does_not_block_an_unrelated_edit() {
-    // Carvepath accepts a 0° V-bit and twin names; tooldb mustn't make them uneditable.
+    // Carvepath accepts a 0° V-bit and twin names; the Vault mustn't make them uneditable.
     let mut lib = starter();
     let id = lib.find("60 deg V-bit", "").expect("v").id.clone();
     lib.find_mut(&id).expect("v").geometry.angle_deg = 0.0;
     let twin = lib.find("1/4 in end mill", "").expect("t").clone();
-    lib.groups[0].tools.push(tooldb::db::LibTool { id: "twin".into(), numbers: vec![], ..twin });
+    lib.groups[0].tools.push(camcarve_vault::db::LibTool { id: "twin".into(), numbers: vec![], ..twin });
     ops::edit(&mut lib, &id, "", &ToolSpec { notes: Some("n".into()), ..ToolSpec::default() }).expect("notes edit");
     // The UI sends every field, the unchanged name included.
     ops::edit(&mut lib, "twin", "", &ToolSpec { name: Some("1/4 in end mill".into()), notes: Some("n".into()), ..ToolSpec::default() })

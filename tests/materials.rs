@@ -1,11 +1,11 @@
 //! Unit tests for the material database, without a file or a process involved.
 
-use tooldb::materials::{starter_materials, Material, Materials, MATERIALS_VERSION, MAX_MATERIALS};
-use tooldb::starter::starter;
+use camcarve_vault::materials::{starter_materials, Material, Materials, MATERIALS_VERSION, MAX_MATERIALS};
+use camcarve_vault::starter::starter;
 
 /// SolidCraft's starter materials, written by the host's `starter_materials().to_text()`
 /// (CAMCarve/routing-solidcraft, `crates/feature-routing/src/material.rs`). Regenerate it from the
-/// host when its starter set changes; this pins tooldb's copy byte for byte.
+/// host when its starter set changes; this pins the Vault's copy byte for byte.
 const SOLIDCRAFT_STARTER: &str = include_str!("data/materials-starter.json");
 
 #[test]
@@ -65,7 +65,7 @@ fn the_version_gate_refuses_newer_and_normalizes_older() {
     let newer = text.replacen("\"version\": 1,", "\"version\": 2,", 1);
     let err = Materials::parse(&newer).unwrap_err();
     assert!(err.contains("newer"), "{err}");
-    // An older file reads, and its version becomes the one tooldb writes.
+    // An older file reads, and its version becomes the one the Vault writes.
     let older = text.replacen("\"version\": 1,", "\"version\": 0,", 1);
     let back = Materials::parse(&older).expect("parse");
     assert_eq!(back.version, MATERIALS_VERSION);
@@ -174,13 +174,13 @@ fn optional_fields_are_omitted_when_empty() {
 // ------------------------------------------------- links by id (#17) ----
 
 /// A tool database with one tool whose rows are given as JSON.
-fn lib_with_rows(rows: &str, numbers: &str, materials: &str) -> tooldb::db::Library {
+fn lib_with_rows(rows: &str, numbers: &str, materials: &str) -> camcarve_vault::db::Library {
     let text = format!(
         r#"{{"version": 1, "materials": [{materials}], "machines": ["Shop router"], "groups": [{{"name": "G", "tools": [
             {{"id": "t1", "name": "6 mm", "geometry": {{"kind": "end_mill", "diameter": 6.0, "flutes": 2}},
               "cutting": [{rows}], "numbers": [{numbers}]}}]}}]}}"#
     );
-    tooldb::db::Library::parse(&text).expect("a tool database")
+    camcarve_vault::db::Library::parse(&text).expect("a tool database")
 }
 
 fn mdf_board() -> Materials {
@@ -197,13 +197,13 @@ const ROUTERS: &str = r#"{"version": 1, "machines": [{"id": "shop-router", "name
 fn a_renamed_materials_rows_linked_by_id_still_count_for_it() {
     let db = mdf_board();
     let lib = lib_with_rows(r#"{"material": "MDF", "material_id": "mdf", "machine": "Shop router", "feed": 1000}"#, "", r#""MDF""#);
-    let report = tooldb::coherence::report(&[("shop.json", &lib)], &db);
+    let report = camcarve_vault::coherence::report(&[("shop.json", &lib)], &db);
     let mdf = report.usage.iter().find(|u| u.id == "mdf").expect("MDF's usage");
     assert_eq!((mdf.tools, mdf.rows), (1, 1), "the row is MDF board's by its id");
     assert!(report.orphans.is_empty(), "not an orphan: {:?}", report.orphans);
     // The same row without its id goes by its name, which no material has now.
     let by_name = lib_with_rows(r#"{"material": "Old stock", "machine": "Shop router", "feed": 1000}"#, "", "");
-    assert_eq!(tooldb::coherence::report(&[("shop.json", &by_name)], &db).orphans.len(), 1);
+    assert_eq!(camcarve_vault::coherence::report(&[("shop.json", &by_name)], &db).orphans.len(), 1);
 }
 
 #[test]
@@ -217,7 +217,7 @@ fn deleting_a_material_takes_its_rows_linked_by_id_and_by_name() {
         r#""MDF", "Oak""#,
     );
     let names = vec!["MDF board".to_string(), "MDF".to_string()];
-    let (gone, listed) = tooldb::ops::drop_material(&mut lib, "mdf", &names);
+    let (gone, listed) = camcarve_vault::ops::drop_material(&mut lib, "mdf", &names);
     assert_eq!(gone, 2, "its id's row and the row by its name; a row linked to another material stays");
     assert_eq!(listed, vec!["MDF".to_string()]);
     let feeds: Vec<f64> = lib.tools().flat_map(|(_, t)| t.cutting.iter().map(|c| c.feed)).collect();
@@ -229,7 +229,7 @@ fn deleting_a_material_takes_its_rows_linked_by_id_and_by_name() {
 #[test]
 fn deleting_a_renamed_material_takes_its_old_listed_name_too() {
     let mut lib = lib_with_rows(r#"{"material": "MDF", "material_id": "mdf", "feed": 1000}"#, "", r#""MDF", "Oak""#);
-    let (gone, listed) = tooldb::ops::drop_material(&mut lib, "mdf", &["MDF board".to_string()]);
+    let (gone, listed) = camcarve_vault::ops::drop_material(&mut lib, "mdf", &["MDF board".to_string()]);
     assert_eq!((gone, listed), (1, vec!["MDF".to_string()]));
     assert_eq!(lib.materials, vec!["Oak".to_string()]);
     // The old name stays listed while another row still goes by it.
@@ -238,21 +238,21 @@ fn deleting_a_renamed_material_takes_its_old_listed_name_too() {
         "",
         r#""MDF""#,
     );
-    let (_, listed) = tooldb::ops::drop_material(&mut kept, "mdf", &["MDF board".to_string()]);
+    let (_, listed) = camcarve_vault::ops::drop_material(&mut kept, "mdf", &["MDF board".to_string()]);
     assert!(listed.is_empty() && kept.materials == vec!["MDF".to_string()], "{listed:?}");
 }
 
 #[test]
 fn a_save_links_rows_and_numbers_by_id_and_brings_renamed_labels_up_to_date() {
     let db = mdf_board();
-    let known = tooldb::links::Known::new(Some(&db), Some(ROUTERS));
+    let known = camcarve_vault::links::Known::new(Some(&db), Some(ROUTERS));
     let mut lib = lib_with_rows(
         r#"{"material": "MDF", "material_id": "mdf", "machine": "shop router", "feed": 1000},
            {"material": "Plywood", "machine": "Nowhere", "feed": 1100}"#,
         r#"{"machine": "Garage CNC", "number": 3}"#,
         r#""MDF", "Plywood""#,
     );
-    let linked = tooldb::links::link(&mut lib, &known);
+    let linked = camcarve_vault::links::link(&mut lib, &known);
     let t = lib.tools().next().expect("the tool").1;
     let (a, b) = (&t.cutting[0], &t.cutting[1]);
     assert_eq!((a.material.as_str(), a.material_id.as_deref()), ("MDF board", Some("mdf")), "renamed by its id");
@@ -268,34 +268,34 @@ fn a_save_links_rows_and_numbers_by_id_and_brings_renamed_labels_up_to_date() {
     assert!(linked.ids >= 3, "{linked:?}");
     // Linking again changes nothing.
     let again = lib.clone();
-    assert_eq!(tooldb::links::link(&mut lib, &known), tooldb::links::Linked::default());
+    assert_eq!(camcarve_vault::links::link(&mut lib, &known), camcarve_vault::links::Linked::default());
     assert_eq!(lib, again);
 }
 
 #[test]
 fn a_name_two_records_share_is_left_without_an_id() {
     let two = r#"{"machines": [{"id": "a", "name": "Router"}, {"id": "b", "name": "router"}]}"#;
-    let known = tooldb::links::Known::new(None, Some(two));
+    let known = camcarve_vault::links::Known::new(None, Some(two));
     let mut lib = lib_with_rows(r#"{"material": "MDF", "machine": "Router", "feed": 1000}"#, "", "");
-    tooldb::links::link(&mut lib, &known);
+    camcarve_vault::links::link(&mut lib, &known);
     assert_eq!(lib.tools().next().expect("the tool").1.cutting[0].machine_id, None);
 }
 
 #[test]
 fn an_edited_database_in_solidcrafts_folder_links_to_the_data_folder_above_it() {
-    let data = std::env::temp_dir().join(format!("tooldb-links-{}", std::process::id()));
+    let data = std::env::temp_dir().join(format!("vault-links-{}", std::process::id()));
     let libs = data.join("tool-libraries");
     std::fs::create_dir_all(&libs).expect("folders");
     std::fs::write(data.join("materials.json"), mdf_board().to_text().expect("text")).expect("materials");
     std::fs::write(data.join("machines.json"), ROUTERS).expect("machines");
     let file = libs.join("shop.json");
     let lib = lib_with_rows(r#"{"material": "MDF board", "machine": "Shop router", "feed": 1000}"#, "", r#""MDF board""#);
-    tooldb::store::save_edited(&file, &lib).expect("saved");
+    camcarve_vault::store::save_edited(&file, &lib).expect("saved");
     let text = std::fs::read_to_string(&file).expect("read back");
     assert!(text.contains(r#""material_id": "mdf""#) && text.contains(r#""machine_id": "shop-router""#), "{text}");
     // A new database is saved as it is: the starter's bytes, nothing linked.
     let fresh = libs.join("new.json");
-    tooldb::store::save(&fresh, &starter()).expect("saved");
+    camcarve_vault::store::save(&fresh, &starter()).expect("saved");
     assert!(!std::fs::read_to_string(&fresh).expect("read back").contains("_id\""));
     let _ = std::fs::remove_dir_all(&data);
 }

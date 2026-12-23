@@ -19,7 +19,7 @@ static COUNTER: AtomicU64 = AtomicU64::new(0);
 fn temp_path(path: &Path) -> PathBuf {
     let stamp = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_nanos()).unwrap_or_default();
     let n = COUNTER.fetch_add(1, Ordering::Relaxed);
-    let name = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_else(|| "tooldb".into());
+    let name = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_else(|| "vault".into());
     path.with_file_name(format!(".{name}.{stamp}-{n}.tmp"))
 }
 

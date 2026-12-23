@@ -6,8 +6,8 @@ use std::sync::atomic::{AtomicU32, Ordering};
 
 static COUNTER: AtomicU32 = AtomicU32::new(0);
 
-fn tooldb(dir: &Path) -> Command {
-    let mut c = Command::new(env!("CARGO_BIN_EXE_tooldb"));
+fn vault(dir: &Path) -> Command {
+    let mut c = Command::new(env!("CARGO_BIN_EXE_camcarve-vault"));
     c.current_dir(dir);
     c
 }
@@ -18,13 +18,13 @@ struct Temp(PathBuf);
 impl Temp {
     fn new(tag: &str) -> Temp {
         let n = COUNTER.fetch_add(1, Ordering::Relaxed);
-        let dir = std::env::temp_dir().join(format!("tooldb-test-{}-{tag}-{n}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("vault-test-{}-{tag}-{n}", std::process::id()));
         std::fs::create_dir_all(&dir).expect("temp dir");
         Temp(dir)
     }
 
     fn run(&self, args: &[&str]) -> (bool, String, String) {
-        let out = tooldb(&self.0).args(args).output().expect("run tooldb");
+        let out = vault(&self.0).args(args).output().expect("run the Vault");
         (out.status.success(), String::from_utf8_lossy(&out.stdout).into_owned(), String::from_utf8_lossy(&out.stderr).into_owned())
     }
 
@@ -136,7 +136,7 @@ fn errors_are_plain_and_files_survive() {
     let (ok, _, err) = t.run(&["list", "missing.json"]);
     assert!(!ok);
     assert!(err.contains("no such file"), "{err}");
-    assert!(err.contains("tooldb init"), "{err}");
+    assert!(err.contains("camcarve-vault init"), "{err}");
 
     t.run(&["init", "shop.json"]);
     // A bad flag value is refused and the database is unchanged.
@@ -152,7 +152,7 @@ fn errors_are_plain_and_files_survive() {
     assert!(err.contains("end_mill"), "{err}");
 
     // No command at all: usage, exit code 2.
-    let out = tooldb(&t.0).output().expect("run");
+    let out = vault(&t.0).output().expect("run");
     assert_eq!(out.status.code(), Some(2));
     assert!(String::from_utf8_lossy(&out.stderr).contains("usage:"));
 }
@@ -205,7 +205,7 @@ fn key_without_a_file_uses_the_default_name() {
 // ------------------------------------------------------- review fixes, Dec 2026 ----
 
 fn code(t: &Temp, args: &[&str]) -> (Option<i32>, String, String) {
-    let out = tooldb(&t.0).args(args).output().expect("run tooldb");
+    let out = vault(&t.0).args(args).output().expect("run the Vault");
     (out.status.code(), String::from_utf8_lossy(&out.stdout).into_owned(), String::from_utf8_lossy(&out.stderr).into_owned())
 }
 

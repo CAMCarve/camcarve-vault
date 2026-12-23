@@ -545,15 +545,26 @@ pub fn import(lib: &mut Library, other: &Library, group_pref: Option<&str>) -> R
 /// named `"MDF "` goes with `"MDF"`, as the host's lookup counts it. Returns the rows removed and
 /// the list entries removed. Tools themselves are never removed.
 pub fn drop_material(lib: &mut Library, id: &str, names: &[String]) -> (usize, Vec<String>) {
-    let wanted: Vec<String> = names.iter().map(|n| folded(n)).collect();
+    let mut wanted: Vec<String> = names.iter().map(|n| folded(n)).collect();
     let mut rows = 0;
     for g in &mut lib.groups {
         for t in &mut g.tools {
             let before = t.cutting.len();
-            t.cutting.retain(|c| !crate::links::row_is(c, id, names));
+            t.cutting.retain(|c| {
+                let gone = crate::links::row_is(c, id, names);
+                // A row linked by id may still carry a name the material had before a rename:
+                // its list entry goes too, unless a row that stays still uses it.
+                if gone && !wanted.contains(&folded(&c.material)) {
+                    wanted.push(folded(&c.material));
+                }
+                !gone
+            });
             rows += before - t.cutting.len();
         }
     }
+    let still: Vec<String> = lib.tools().flat_map(|(_, t)| t.cutting.iter().map(|c| folded(&c.material))).collect();
+    let own: Vec<String> = names.iter().map(|n| folded(n)).collect();
+    wanted.retain(|w| own.contains(w) || !still.contains(w));
     let mut listed = Vec::new();
     lib.materials.retain(|m| {
         if wanted.iter().any(|n| folded(m) == *n) {

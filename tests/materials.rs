@@ -224,6 +224,24 @@ fn deleting_a_material_takes_its_rows_linked_by_id_and_by_name() {
     assert_eq!(feeds, vec![1200.0, 900.0]);
 }
 
+/// The review of #19: a row linked by id under a name from before a rename takes that name out
+/// of the list with it, unless a row that stays still uses the name.
+#[test]
+fn deleting_a_renamed_material_takes_its_old_listed_name_too() {
+    let mut lib = lib_with_rows(r#"{"material": "MDF", "material_id": "mdf", "feed": 1000}"#, "", r#""MDF", "Oak""#);
+    let (gone, listed) = tooldb::ops::drop_material(&mut lib, "mdf", &["MDF board".to_string()]);
+    assert_eq!((gone, listed), (1, vec!["MDF".to_string()]));
+    assert_eq!(lib.materials, vec!["Oak".to_string()]);
+    // The old name stays listed while another row still goes by it.
+    let mut kept = lib_with_rows(
+        r#"{"material": "MDF", "material_id": "mdf", "feed": 1000}, {"material": "MDF", "material_id": "hdf", "feed": 1100}"#,
+        "",
+        r#""MDF""#,
+    );
+    let (_, listed) = tooldb::ops::drop_material(&mut kept, "mdf", &["MDF board".to_string()]);
+    assert!(listed.is_empty() && kept.materials == vec!["MDF".to_string()], "{listed:?}");
+}
+
 #[test]
 fn a_save_links_rows_and_numbers_by_id_and_brings_renamed_labels_up_to_date() {
     let db = mdf_board();

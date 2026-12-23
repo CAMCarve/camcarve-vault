@@ -172,7 +172,8 @@ pub fn report(dbs: &[(&str, &Library)], db: &Materials) -> Coherence {
     // in the folder no material is one the export would refuse; and with no tool database in
     // the folder there is nothing to count against at all. Either way nothing is called unused
     // — the CLI and the page say which of the two it was, from `dbs`.
-    let blank_row = dbs.iter().any(|(_, lib)| lib.tools().any(|(_, t)| t.cutting.iter().any(|c| c.material.trim().is_empty())));
+    let blank_row =
+        dbs.iter().any(|(_, lib)| lib.tools().any(|(_, t)| t.cutting.iter().any(|c| c.material.trim().is_empty() && c.material_id.is_none())));
     let unused: Vec<String> =
         if dbs.is_empty() || blank_row { Vec::new() } else { usage.iter().filter(|u| u.rows == 0).map(|u| u.name.clone()).collect() };
 

@@ -50,20 +50,23 @@ rebinding), refuses any `Origin` but its own, and takes only `application/json` 
 cross-site page can't send without a CORS preflight it never gets). Requests are capped at 8 MiB.
 In the browser:
 
-- **Open…** picks a `.json` file from anywhere: one already in the folder simply opens, any
-  other joins the folder under a fresh name — an import never overwrites a library. It also
+- a rail switches between **Tools**, **Machines** and **Materials**, each a searchable list beside an
+  editor. Leaving one with unsaved changes asks first. An empty folder offers SolidCraft's starters
+  for all three;
+- **Tools** starts with the tool database: pick one of the folder's, or create, rename, close or
+  delete one. **Open…** picks a `.json` file from anywhere: one already in the folder simply opens,
+  any other joins the folder under a fresh name — an import never overwrites a library. It also
   takes a Vectric `.vtdb` (see [Vectric tool databases](#vectric-tool-databases)), converted into
   a new database named after it;
-- create, close, rename (✏ next to the name), and delete databases from the title bar, which
-  also shows the open one's name;
-- search the tools, then add, edit, duplicate, and delete — geometry, cutting rows (a laser's
-  power, passes and air assist among them), tool numbers, group, notes, and display units;
-- ⚙ Setup opens a menu of managers, each its own dialog:
-  - Tool groups: add empty tool groups, or remove one — its tools move to "Ungrouped", cutters are
-    never deleted with a label;
-  - Materials: the folder's `materials.json` — the material database SolidCraft's routing keeps
-    per user — with the open database's own material list below it (see
-    [Materials](#materials));
+- add, edit, duplicate, and delete tools — geometry, cutting rows (a laser's power, passes and air
+  assist among them), tool numbers, group, notes, and display units. **Groups…** adds empty groups
+  or removes one, whose tools move to "Ungrouped"; **Material list…** is the database's own list,
+  which Carvepath offers;
+- **Materials** is the folder's `materials.json` (see [Materials](#materials)), with the cutting data
+  every tool has for each one;
+- **Machines** shows the folder's `machines.json` (see [Machines](#machines));
+- FOLDER may be SolidCraft's data folder or the `tool-libraries` folder in it: `materials.json` and
+  `machines.json` are then the ones SolidCraft uses, above the tool databases;
 - every save runs Carvepath's own checks first, and a refused change never touches the file;
 - a save from a page whose copy is out of date (the file changed in another tab, from the CLI,
   or in Carvepath) is refused rather than overwriting the newer file, and the page offers to
@@ -161,12 +164,12 @@ databases:
   materials database is made with the starter set, never empty — SolidCraft never re-seeds a file
   that is there, so an empty `materials.json` would silently mean "this shop has no materials".
   `material restore-starters` makes the file, or adds the starters it lacks.
-- The web UI's Setup › Materials manager edits the folder's file — every field, with a `cuts_like`
+- The web UI's Materials section edits the folder's file — every field, with a `cuts_like`
   picker — under the same unsaved-changes guards and ETag/409 discipline as the tool editor: the
   host holds no lock on the file, so every save carries the version the page loaded and the server
-  re-reads before writing. The open database's own material list, Carvepath's interface, is managed
-  below it.
-- Removing a material in the manager removes its cutting rows and name-list entries from every tool
+  re-reads before writing. A tool database's own material list, Carvepath's interface, is under
+  Tools › Material list….
+- Removing a material there removes its cutting rows and name-list entries from every tool
   database of the folder, and says how many went where. The CLI's `material delete` touches only
   `materials.json`, and says what the tool databases still hold.
 - `camcarve-vault check` reads the folder's material database when there is one and reports where the two
@@ -283,7 +286,7 @@ the wasm build imports too.
   name list and cutting rows — and that shape is unchanged; Carvepath needs nothing from the
   folder's `materials.json`, which is SolidCraft's file, managed beside the tool databases, and
   `check` reports where the two disagree (see [Materials](#materials)). The one action that edits
-  the tool databases themselves is removing a material in the Materials manager: its cutting rows
+  the tool databases themselves is removing a material in the Materials section: its cutting rows
   and name-list entries go with it in every database of the folder.
 - **Output shape matches Carvepath exactly**: pretty JSON, no trailing newline, same field names,
   same defaults, same id scheme (`6-mm-upcut`, then `-2`, …). Verified byte-for-byte against

@@ -6,6 +6,14 @@ release workflow refuses a tag `vX.Y.Z` without a `## X.Y.Z` section.
 
 ## Unreleased
 
+- The web UI has three equal sections, **Tools**, **Machines** and **Materials**, on a rail at the left
+  (#23). The tool database picker is in Tools, with its groups and its Carvepath material list. Materials
+  have a list with search and a category filter, a full editor, and a table of every tool's cutting
+  data for the material that opens the tool. The gear menu is gone. The page works by keyboard and in
+  a narrow window, where the list used to disappear.
+- An empty folder offers SolidCraft's starter tools, machines and materials in one step (#27).
+- Serving SolidCraft's data folder, or its `tool-libraries` folder, now finds the `materials.json` and
+  `machines.json` SolidCraft keeps there.
 - The Vault manages machines (#22): `camcarve-vault machine list`, `add`, `edit`, `copy`, `delete`
   and `restore-starters` read and write SolidCraft's `machines.json` with every setting it keeps. A
   machine has a hidden id that never changes, so renaming one keeps its tools' cutting data and

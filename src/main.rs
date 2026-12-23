@@ -1045,7 +1045,7 @@ fn cmd_material_delete(cli: &Cli) -> Result<ExitCode, String> {
     let rows: usize = left.iter().map(|(_, n)| n).sum();
     if rows > 0 {
         let files: Vec<String> = left.iter().map(|(f, n)| format!("{f} ({n})")).collect();
-        println!("note: {} cutting rows in the tool databases still name it — {} — `camcarve-vault check --materials {}` lists them; the web UI's Materials manager removes them", rows, files.join(", "), path.display());
+        println!("note: {} cutting rows in the tool databases still name it — {} — `camcarve-vault check --materials {}` lists them; the web UI's Materials section removes them", rows, files.join(", "), path.display());
     }
     Ok(ExitCode::SUCCESS)
 }

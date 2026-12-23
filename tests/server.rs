@@ -1083,3 +1083,36 @@ fn the_machine_library_is_no_tool_database() {
     assert_eq!(std::fs::read_to_string(dir.join("machines.json")).expect("read"), camcarve_vault::starter::MACHINES);
     let _ = std::fs::remove_dir_all(dir);
 }
+
+/// SolidCraft keeps machines.json and materials.json above its `tool-libraries` folder: serving
+/// that folder shows, makes and changes those, never a second set beside the tools.
+#[test]
+fn the_shared_files_above_solidcrafts_tool_libraries_are_used() {
+    let data = temp_dir("datafolder");
+    let dir = data.join("tool-libraries");
+    std::fs::create_dir(&dir).expect("folder");
+    let port = start(dir.clone());
+    for (method, path) in [("POST", "/api/machines/create"), ("POST", "/api/materials/create")] {
+        let (status, body) = req(port, method, path, Some("{}"));
+        assert_eq!(status, 200, "{body}");
+        assert_eq!(req(port, method, path, Some("{}")).0, 400, "a file that is there is never made again");
+    }
+    assert_eq!(std::fs::read_to_string(data.join("machines.json")).expect("read"), camcarve_vault::starter::MACHINES);
+    assert_eq!(std::fs::read_to_string(data.join("materials.json")).expect("read"), camcarve_vault::starter::MATERIALS);
+    assert_eq!(std::fs::read_dir(&dir).expect("dir").count(), 0);
+    assert_eq!(get_json(port, "/api/machines")["machines"].as_array().expect("array").len(), 2);
+
+    assert_eq!(req(port, "POST", "/api/new", Some(r#"{"name": "Shop", "starter": true}"#)).0, 200);
+    let uses = get_json(port, "/api/materials/uses/mdf");
+    let rows = uses["rows"].as_array().expect("rows");
+    assert_eq!(rows.len(), 14);
+    assert_eq!((&rows[0]["db"], &rows[0]["cutting"]["material"]), (&"Shop.json".into(), &"MDF".into()));
+    assert_eq!(req(port, "GET", "/api/materials/uses/nothing", None).0, 404);
+
+    std::fs::write(data.join("machines.json"), "{oops").expect("write");
+    let (status, _) = req(port, "GET", "/api/machines", None);
+    assert_eq!(status, 400, "an unreadable library is reported, not called missing");
+    assert_eq!(req(port, "POST", "/api/machines/create", Some("{}")).0, 400);
+    assert_eq!(std::fs::read_to_string(data.join("machines.json")).expect("read"), "{oops");
+    let _ = std::fs::remove_dir_all(data);
+}

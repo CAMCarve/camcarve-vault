@@ -117,35 +117,51 @@ fn check_catches_what_carvepath_would_refuse() {
 fn the_starter_set_holds_the_bits_and_a_laser() {
     let lib = starter();
     assert!(lib.check().is_ok(), "the starter set must pass its own checks");
-    assert_eq!(lib.tool_count(), 13);
-    assert_eq!(lib.machines, vec!["My router".to_string()]);
-    assert_eq!(lib.materials.len(), 5);
+    assert_eq!(lib.tool_count(), 14);
+    assert_eq!(lib.machines, ["Generic GRBL router", "xTool D1 Pro"]);
+    assert_eq!(lib.materials.len(), 7);
     // Ids follow carvepath's scheme: lower-case, dashes, unique.
     let ids: Vec<String> = lib.tools().map(|(_, t)| t.id.clone()).collect();
     assert!(ids.iter().all(|id| id.chars().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-')));
     let unique: std::collections::BTreeSet<_> = ids.iter().collect();
     assert_eq!(unique.len(), ids.len());
-    // Numbers run 1..=12 on the one machine, in list order, and the laser holds its T90.
-    let numbers: Vec<u32> = lib.tools().map(|(_, t)| t.number_on("My router").expect("numbered")).collect();
-    assert_eq!(numbers, (1..=12).chain([90]).collect::<Vec<_>>());
+    // Numbers run 1..=13 on the router, in list order, and the laser is T90 on its own machine.
+    let numbers: Vec<u32> = lib.tools().filter_map(|(_, t)| t.number_on("Generic GRBL router")).collect();
+    assert_eq!(numbers, (1..=13).collect::<Vec<_>>());
+    assert_eq!(lib.find("T90", "xTool D1 Pro").expect("the laser").geometry.kind, ToolKind::Laser);
     // The tapered ball nose keeps its exact tip radius.
     let tbn = lib.find("1/16 in tapered ball nose", "").expect("found");
     assert!((tbn.geometry.tip_radius - 0.79375).abs() < 1e-12);
 }
 
 #[test]
-fn the_starter_laser_is_the_engine_s_laser_tool() {
-    // The host seeds a laser with its starter set: the starter's Lasers group holds the
-    // engine's laser tool exactly — the golden `carvepath-laser.json` is it as the engine
-    // writes it, id, geometry, rows with their defaults, units and number alike — and its
-    // number sits inside the range the host takes, where the old 40 cap put it outside.
+fn a_laser_tool_carvepath_wrote_reads_and_saves_unchanged() {
     let golden = Library::parse(CARVEPATH_LASER).expect("parse");
     let (_, laser) = golden.tools().next().expect("the golden's one tool");
+    // The starter's laser is the same tool, on the machine that runs it.
     let lib = starter();
-    let lasers = lib.groups.iter().find(|g| g.name == "Lasers").expect("a Lasers group");
-    assert_eq!(lasers.tools.len(), 1);
-    assert_eq!(lasers.tools[0], *laser);
-    assert!(laser.number_on("My router").expect("numbered") <= ops::MAX_TOOL_NUMBER);
+    let ours = lib.find("xtool-d1-pro-10-w-laser", "").expect("the starter's laser");
+    assert_eq!((&ours.name, &ours.geometry), (&laser.name, &laser.geometry));
+    assert!(ours.number_on("xTool D1 Pro").expect("numbered") <= ops::MAX_TOOL_NUMBER);
+}
+
+/// A new tool with no number given goes on the machine its sort of tool is on, never on the other.
+#[test]
+fn a_new_tool_is_numbered_on_the_machine_it_belongs_to() {
+    let mut lib = starter();
+    let bit = ops::add(&mut lib, &ToolSpec { name: Some("Bit".into()), ..ToolSpec::default() }).expect("a bit");
+    let laser = ToolSpec { name: Some("Diode".into()), kind: Some(ToolKind::Laser), diameter: Some(0.1), ..ToolSpec::default() };
+    let laser = ops::add(&mut lib, &laser).expect("a laser");
+    let numbers = |id: &str| lib.find(id, "").expect("found").numbers.iter().map(|n| (n.machine.clone(), n.number)).collect::<Vec<_>>();
+    assert_eq!(numbers(&bit), [("Generic GRBL router".to_string(), 14)]);
+    assert_eq!(numbers(&laser).iter().map(|n| n.0.as_str()).collect::<Vec<_>>(), ["xTool D1 Pro"]);
+    // Its own cutting data says it plainer; two machines there leave a choice, and none is made.
+    let row = |m: &str| Cutting { material: "MDF".into(), machine: m.into(), feed: 1000.0, ..Cutting::default() };
+    let on = |name: &str, rows: &[&str]| ToolSpec { name: Some(name.into()), cutting: rows.iter().map(|m| row(m)).collect(), ..ToolSpec::default() };
+    let shop = ops::add(&mut lib, &on("Shop bit", &["Shop"])).expect("a shop bit");
+    assert_eq!(lib.find(&shop, "").expect("found").number_on("Shop"), Some(1));
+    let both = ops::add(&mut lib, &on("Both", &["Shop", "Generic GRBL router"])).expect("a bit for both");
+    assert!(lib.find(&both, "").expect("found").numbers.is_empty());
 }
 
 #[test]
@@ -153,7 +169,7 @@ fn find_resolves_id_name_and_number_like_carvepath() {
     let lib = starter();
     let by_id = lib.find("60-deg-v-bit", "").expect("by id");
     let by_name = lib.find("60 DEG V-BIT", "").expect("by name, any case");
-    let by_number = lib.find("T8", "My router").expect("by number");
+    let by_number = lib.find("T8", "Generic GRBL router").expect("by number");
     assert_eq!(by_id.id, by_name.id);
     assert_eq!(by_id.id, by_number.id);
     assert!(lib.find("no such tool", "").is_none());
@@ -468,22 +484,22 @@ fn import_gives_colliding_tools_new_ids() {
     let mut target = starter();
     let source = starter();
     let report = ops::import(&mut target, &source, None).expect("import");
-    assert_eq!(report.added, 13);
-    assert_eq!(report.renamed, 13, "every starter id is already taken");
-    assert_eq!(target.tool_count(), 26);
+    assert_eq!(report.added, 14);
+    assert_eq!(report.renamed, 14, "every starter id is already taken");
+    assert_eq!(target.tool_count(), 28);
     assert!(target.check().is_ok());
     // Materials and machines merge without duplicates.
-    assert_eq!(target.machines, vec!["My router".to_string()]);
+    assert_eq!(target.machines, ["Generic GRBL router", "xTool D1 Pro"]);
 }
 
 #[test]
 fn export_filters_by_group_and_key() {
     let lib = starter();
     let all = ops::export(&lib, "", &[], &[]).expect("whole");
-    assert_eq!(all.tool_count(), 13);
+    assert_eq!(all.tool_count(), 14);
     let by_group = ops::export(&lib, "", &["V-Bits".to_string()], &[]).expect("group");
     assert_eq!(by_group.tool_count(), 2);
-    let by_key = ops::export(&lib, "My router", &[], &["T1".to_string()]).expect("key");
+    let by_key = ops::export(&lib, "Generic GRBL router", &[], &["T1".to_string()]).expect("key");
     assert_eq!(by_key.tool_count(), 1);
     assert!(by_key.groups[0].tools[0].name.contains("end mill"));
     assert!(ops::export(&lib, "", &["Nope".to_string()], &[]).is_err());
@@ -562,16 +578,40 @@ fn material_manager_add_and_remove() {
 }
 // ------------------------------------------------------- review fixes, Dec 2026 ----
 
-/// The Vault's starter set: byte for byte what Carvepath 0.5.0's engine `starter().to_text()`
-/// writes — the router bits and the laser group alike. Regenerate it from the Vault's
-/// `starter().to_text()` when the set changes; this pins the starter byte for byte.
-const STARTER_GOLDEN: &str = include_str!("data/carvepath-starter.json");
+/// Carvepath's own starter, as its engine writes it: a file of its making reads and saves unchanged.
+const CARVEPATH_STARTER: &str = include_str!("data/carvepath-starter.json");
 
 #[test]
-fn the_starter_is_byte_identical_to_its_golden() {
-    assert_eq!(starter().to_text().expect("text"), STARTER_GOLDEN);
-    let back = Library::parse(STARTER_GOLDEN).expect("parse");
-    assert_eq!(back.to_text().expect("text"), STARTER_GOLDEN, "the starter's file round-trips unchanged");
+fn a_file_carvepath_wrote_saves_unchanged() {
+    let back = Library::parse(CARVEPATH_STARTER).expect("parse");
+    assert_eq!(back.to_text().expect("text"), CARVEPATH_STARTER);
+}
+
+/// The starters are SolidCraft's own files, and the Vault writes them back byte for byte.
+#[test]
+fn the_starters_are_solidcrafts_files() {
+    use camcarve_vault::starter::{MATERIALS, TOOLS};
+    assert_eq!(starter().to_text().expect("text"), TOOLS);
+    assert_eq!(camcarve_vault::materials::starter_materials().to_text().expect("text"), MATERIALS);
+}
+
+/// Every machine and material a starter tool names is a starter, linked by its id, so a new
+/// user's tools belong to what they have: linking them again changes nothing.
+#[test]
+fn the_starter_tools_belong_to_the_starter_machines_and_materials() {
+    let materials = camcarve_vault::materials::starter_materials();
+    let known = camcarve_vault::links::Known::new(Some(&materials), Some(camcarve_vault::starter::MACHINES));
+    let mut lib = starter();
+    for (_, t) in lib.tools() {
+        assert!(!t.cutting.is_empty() && !t.numbers.is_empty(), "{}", t.name);
+        for c in &t.cutting {
+            assert!(known.materials.iter().any(|m| Some(&m.id) == c.material_id.as_ref()), "{}: {}", t.name, c.material);
+            assert!(known.machines.iter().any(|m| Some(&m.id) == c.machine_id.as_ref()), "{}: {}", t.name, c.machine);
+        }
+        assert!(t.numbers.iter().all(|n| known.machines.iter().any(|m| Some(&m.id) == n.machine_id.as_ref())), "{}", t.name);
+    }
+    assert_eq!(camcarve_vault::links::link(&mut lib, &known), camcarve_vault::links::Linked::default());
+    assert!(camcarve_vault::coherence::report(&[("Starter tools.json", &lib)], &materials).orphans.is_empty());
 }
 
 #[test]
@@ -656,15 +696,15 @@ fn an_old_problem_does_not_block_an_unrelated_edit() {
 #[test]
 fn tool_numbers_stay_one_tool_per_number() {
     let mut lib = starter();
-    // T3 on My router is the 6 mm end mill.
-    let taken = ToolSpec { numbers: vec![Number::new("My router", 3)], ..spec("new") };
+    // T3 on Generic GRBL router is the 6 mm end mill.
+    let taken = ToolSpec { numbers: vec![Number::new("Generic GRBL router", 3)], ..spec("new") };
     let err = ops::add(&mut lib, &taken).expect_err("taken");
-    assert!(err.contains("T3 on My router"), "{err}");
-    let two = ToolSpec { numbers: vec![Number::new("My router", 20), Number::new("my router", 21)], ..spec("new") };
+    assert!(err.contains("T3 on Generic GRBL router"), "{err}");
+    let two = ToolSpec { numbers: vec![Number::new("Generic GRBL router", 20), Number::new("generic grbl router", 21)], ..spec("new") };
     assert!(ops::add(&mut lib, &two).is_err(), "one number per machine");
-    let mut ok = ToolSpec { numbers: vec![Number::new("My router", 20)], ..spec("new") };
+    let mut ok = ToolSpec { numbers: vec![Number::new("Generic GRBL router", 20)], ..spec("new") };
     ops::add(&mut lib, &ok).expect("free number");
-    ok.numbers = vec![Number::new("My router", 1)];
+    ok.numbers = vec![Number::new("Generic GRBL router", 1)];
     ok.name = None;
     assert!(ops::edit(&mut lib, "new", "", &ok).is_err(), "edit can't take a taken number either");
     // Another machine's T3 is fine.
@@ -675,13 +715,17 @@ fn tool_numbers_stay_one_tool_per_number() {
 #[test]
 fn copy_names_numbers_and_groups_itself() {
     let mut lib = starter();
-    let id = ops::copy(&mut lib, "T3", "My router", None, None).expect("copy");
+    let id = ops::copy(&mut lib, "T3", "Generic GRBL router", None, None).expect("copy");
     let c = lib.find(&id, "").expect("copy").clone();
     assert_eq!(c.name, "6 mm end mill copy");
-    assert_eq!(c.numbers, vec![Number::new("My router", 13)], "the next free number, not T3 again");
+    assert_eq!(
+        c.numbers,
+        vec![Number { machine_id: Some("generic-grbl-router".into()), ..Number::new("Generic GRBL router", 14) }],
+        "the next free number, not T3 again"
+    );
     let group = lib.tools().find(|(_, t)| t.id == id).map(|(g, _)| g.name.clone());
     assert_eq!(group.as_deref(), Some("End Mills"), "stays in the original's group");
-    let id2 = ops::copy(&mut lib, "T3", "My router", None, Some("spares")).expect("copy 2");
+    let id2 = ops::copy(&mut lib, "T3", "Generic GRBL router", None, Some("spares")).expect("copy 2");
     assert_eq!(lib.find(&id2, "").expect("c2").name, "6 mm end mill copy 2");
     assert!(lib.warnings().is_empty(), "{:?}", lib.warnings());
 }
@@ -690,10 +734,10 @@ fn copy_names_numbers_and_groups_itself() {
 fn import_keeps_names_and_numbers_unique() {
     let mut lib = starter();
     let report = ops::import(&mut lib, &starter(), None).expect("import");
-    assert_eq!(report.added, 13);
-    assert_eq!(report.renamed, 13);
-    assert_eq!(report.renamed_names, 13);
-    assert_eq!(report.numbers_dropped, 13);
+    assert_eq!(report.added, 14);
+    assert_eq!(report.renamed, 14);
+    assert_eq!(report.renamed_names, 14);
+    assert_eq!(report.numbers_dropped, 14);
     assert!(lib.find("1/4 in end mill (imported)", "").is_some());
     ops::import(&mut lib, &starter(), None).expect("again");
     assert!(lib.find("1/4 in end mill (imported 2)", "").is_some());
@@ -713,12 +757,12 @@ fn groups_match_in_any_case() {
 fn the_editor_can_clear_every_cutting_row() {
     let mut lib = starter();
     let s = ToolSpec { cutting: vec![], replace_cutting: true, ..ToolSpec::default() };
-    ops::edit(&mut lib, "T1", "My router", &s).expect("edit");
-    assert!(lib.find("T1", "My router").expect("t").cutting.is_empty());
+    ops::edit(&mut lib, "T1", "Generic GRBL router", &s).expect("edit");
+    assert!(lib.find("T1", "Generic GRBL router").expect("t").cutting.is_empty());
     // Without the flag, no rows means "leave them" (the CLI).
     let mut lib = starter();
-    ops::edit(&mut lib, "T1", "My router", &ToolSpec::default()).expect("edit");
-    assert_eq!(lib.find("T1", "My router").expect("t").cutting.len(), 5);
+    ops::edit(&mut lib, "T1", "Generic GRBL router", &ToolSpec::default()).expect("edit");
+    assert_eq!(lib.find("T1", "Generic GRBL router").expect("t").cutting.len(), 7);
 }
 
 // ------------------------------------------------------------- laser tools, issue #1 ----

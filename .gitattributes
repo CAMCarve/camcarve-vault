@@ -1,2 +1,4 @@
-# Byte-for-byte fixtures: never convert line endings (Windows checkouts would add CR).
+# Byte-for-byte fixtures, and the starters built into the program: never convert line endings
+# (Windows checkouts would add CR).
 tests/data/** -text
+starters/** -text

@@ -72,7 +72,7 @@ fn the_whole_ui_flow_over_http() {
     assert_eq!(status, 200, "{body}");
     let dbs = get_json(port, "/api/dbs");
     assert_eq!(dbs["dbs"][0]["name"], "shop.json");
-    assert_eq!(dbs["dbs"][0]["tools"], 13);
+    assert_eq!(dbs["dbs"][0]["tools"], 14);
 
     // A duplicate name is refused.
     let (status, body) = req(port, "POST", "/api/new", Some(r#"{"name":"shop.json"}"#));
@@ -82,16 +82,16 @@ fn the_whole_ui_flow_over_http() {
     // The library loads and is the starter set.
     let lib = get_json(port, "/api/db/shop");
     assert_eq!(lib["version"], 1);
-    assert_eq!(lib["groups"].as_array().expect("groups").len(), 7);
+    assert_eq!(lib["groups"].as_array().expect("groups").len(), 8);
 
-    // Add a tool; it auto-numbers to 13 on the one machine.
+    // Add a tool; it auto-numbers to 14 on the router its data is for.
     let (status, body) = req(
         port,
         "POST",
         "/api/db/shop/add",
         Some(
             r#"{"name":"6 mm upcut","group":"End Mills","diameter":6.0,"flutes":2,
-                 "cutting":[{"material":"MDF","machine":"My router","pass_depth":1.2,"stepover":0.4,
+                 "cutting":[{"material":"MDF","machine":"Generic GRBL router","pass_depth":1.2,"stepover":0.4,
                              "rpm":18000.0,"feed":2400.0,"plunge_feed":700.0}]}"#,
         ),
     );
@@ -132,14 +132,14 @@ fn the_whole_ui_flow_over_http() {
         port,
         "PUT",
         "/api/db/shop/tool",
-        Some(r#"{"id":"6-mm-upcut","spec":{"numbers":[{"machine":"My router","number":9999}],"replace_numbers":true}}"#),
+        Some(r#"{"id":"6-mm-upcut","spec":{"numbers":[{"machine":"Generic GRBL router","number":9999}],"replace_numbers":true}}"#),
     );
     assert_eq!(status, 200, "{body}");
     let (status, body) = req(
         port,
         "PUT",
         "/api/db/shop/tool",
-        Some(r#"{"id":"6-mm-upcut","spec":{"numbers":[{"machine":"My router","number":10000}],"replace_numbers":true}}"#),
+        Some(r#"{"id":"6-mm-upcut","spec":{"numbers":[{"machine":"Generic GRBL router","number":10000}],"replace_numbers":true}}"#),
     );
     assert_eq!(status, 400);
     assert!(body.contains("1 to 9999"), "{body}");
@@ -523,19 +523,19 @@ fn the_page_saves_a_laser_without_losing_its_laser() {
         "diameter": 0.1, "angle_deg": 90.0, "tip_diameter": 0.0, "tip_radius": 0.0, "corner_radius": 0.0,
         "flutes": 1, "flute_length": 0.0,
         "cutting": [
-            {"material": "Softwood", "machine": "My router", "pass_depth": 1.5, "stepover": 0.4, "rpm": 18000.0, "feed": 300.0, "plunge_feed": 300.0, "power_pct": 100.0, "passes": 2, "air_assist": true},
-            {"material": "Hardwood", "machine": "My router", "pass_depth": 1.5, "stepover": 0.4, "rpm": 18000.0, "feed": 200.0, "plunge_feed": 300.0, "power_pct": 100.0, "passes": 3, "air_assist": true},
-            {"material": "MDF", "machine": "My router", "pass_depth": 1.5, "stepover": 0.4, "rpm": 18000.0, "feed": 240.0, "plunge_feed": 300.0, "power_pct": 100.0, "passes": 3, "air_assist": true},
+            {"material": "Softwood", "machine": "Generic GRBL router", "pass_depth": 1.5, "stepover": 0.4, "rpm": 18000.0, "feed": 300.0, "plunge_feed": 300.0, "power_pct": 100.0, "passes": 2, "air_assist": true},
+            {"material": "Hardwood", "machine": "Generic GRBL router", "pass_depth": 1.5, "stepover": 0.4, "rpm": 18000.0, "feed": 200.0, "plunge_feed": 300.0, "power_pct": 100.0, "passes": 3, "air_assist": true},
+            {"material": "MDF", "machine": "Generic GRBL router", "pass_depth": 1.5, "stepover": 0.4, "rpm": 18000.0, "feed": 240.0, "plunge_feed": 300.0, "power_pct": 100.0, "passes": 3, "air_assist": true},
         ],
         "replace_cutting": true,
-        "numbers": [{"machine": "My router", "number": 90}], "replace_numbers": true,
+        "numbers": [{"machine": "Generic GRBL router", "number": 90}], "replace_numbers": true,
     });
     let (status, reply) = req(port, "PUT", "/api/db/shop/tool", Some(&format!(r#"{{"id":"xtool-d1-pro-10-w-laser","spec":{spec}}}"#)));
     assert_eq!(status, 200, "{reply}");
     let lib = get_json(port, "/api/db/shop");
     let t = find_tool(&lib, "xtool-d1-pro-10-w-laser");
     assert_eq!(t["geometry"]["kind"], "laser", "the kind survived: {t}");
-    assert_eq!(t["numbers"], serde_json::json!([{"machine": "My router", "number": 90}]));
+    assert_eq!(t["numbers"], serde_json::json!([{"machine": "Generic GRBL router", "number": 90}]));
     for (i, passes) in [(0, 2), (1, 3), (2, 3)] {
         let row = &t["cutting"][i];
         assert_eq!(row["power_pct"], serde_json::json!(100.0), "row {i}");
@@ -548,14 +548,14 @@ fn the_page_saves_a_laser_without_losing_its_laser() {
         port,
         "PUT",
         "/api/db/shop/tool",
-        Some(r#"{"id":"xtool-d1-pro-10-w-laser","spec":{"numbers":[{"machine":"My router","number":91}],"replace_numbers":true}}"#),
+        Some(r#"{"id":"xtool-d1-pro-10-w-laser","spec":{"numbers":[{"machine":"xTool D1 Pro","number":91}],"replace_numbers":true}}"#),
     );
     assert_eq!(status, 200, "{reply}");
     let (status, reply) = req(
         port,
         "PUT",
         "/api/db/shop/tool",
-        Some(r#"{"id":"xtool-d1-pro-10-w-laser","spec":{"numbers":[{"machine":"My router","number":10000}],"replace_numbers":true}}"#),
+        Some(r#"{"id":"xtool-d1-pro-10-w-laser","spec":{"numbers":[{"machine":"xTool D1 Pro","number":10000}],"replace_numbers":true}}"#),
     );
     assert_eq!(status, 400);
     assert!(reply.contains("1 to 9999"), "{reply}");
@@ -862,7 +862,7 @@ fn the_page_switches_a_laser_to_a_cutter_without_losing_its_rows() {
     let spec = serde_json::json!({
         "kind": "end_mill",
         "cutting": [
-            {"material": "Softwood", "machine": "My router", "pass_depth": 1.5, "stepover": 0.4, "rpm": 18000.0, "feed": 300.0, "plunge_feed": 300.0, "power_pct": 100.0, "passes": 2, "air_assist": true},
+            {"material": "Softwood", "machine": "Generic GRBL router", "pass_depth": 1.5, "stepover": 0.4, "rpm": 18000.0, "feed": 300.0, "plunge_feed": 300.0, "power_pct": 100.0, "passes": 2, "air_assist": true},
         ],
         "replace_cutting": true,
     });

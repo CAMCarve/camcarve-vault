@@ -5,8 +5,9 @@ Licensed under the Apache License, Version 2.0 (see LICENSE).
 
 The logo served as /logo.svg (ui/logo.svg) is Carvepath's Tool Database icon, from
 packaging/plugin/icons/tool-database.svg of https://github.com/CAMCarve/Carvepath,
-copyright 2026 CAMCarve, used under the Apache License 2.0. Only its viewBox window
-was widened, so the whole of the original artwork shows; every path is unchanged.
+copyright 2026 CAMCarve, used under the Apache License 2.0. Its viewBox window
+was widened, so the whole of the original artwork shows, and its title is this product's; every
+path is unchanged.
 
 CAMCarve Vault deliberately mirrors the checks of Carvepath's engine, so that the two tools
 refuse the same files for the same reasons, and duplicates its knowledge of the file

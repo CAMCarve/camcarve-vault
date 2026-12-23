@@ -44,11 +44,11 @@ fn init_check_list_show() {
     let t = Temp::new("init");
     let (ok, out, err) = t.run(&["init", "shop.json"]);
     assert!(ok, "{err}");
-    assert!(out.contains("13 tools in 7 groups"), "{out}");
+    assert!(out.contains("14 tools in 8 groups"), "{out}");
 
     let (ok, out, err) = t.run(&["check", "shop.json"]);
     assert!(ok, "{err}");
-    assert!(out.starts_with("OK: 13 tools"), "{out}");
+    assert!(out.starts_with("OK: 14 tools"), "{out}");
 
     let (ok, out, _) = t.run(&["list", "shop.json"]);
     assert!(ok);
@@ -60,7 +60,7 @@ fn init_check_list_show() {
     let (ok, out, _) = t.run(&["list", "shop.json", "--json"]);
     assert!(ok);
     let rows: Vec<serde_json::Value> = serde_json::from_str(&out).expect("valid json");
-    assert_eq!(rows.len(), 13);
+    assert_eq!(rows.len(), 14);
     assert_eq!(rows[0]["kind"], "end_mill");
 
     let (ok, out, _) = t.run(&["show", "shop.json", "T9"]);
@@ -100,14 +100,14 @@ fn add_edit_delete_by_key() {
         "--flutes",
         "2",
         "--cutting",
-        "MDF,My router,1.2,0.4,18000,2400,700",
+        "MDF,Generic GRBL router,1.2,0.4,18000,2400,700",
     ]);
     assert!(ok, "{err}");
     assert!(out.contains("added 6-mm-upcut"), "{out}");
 
-    // Auto-numbering: the starter set's one machine got the next free number, 13.
+    // Auto-numbering: a bit goes on the router the starter's bits are numbered on, 14.
     let (_, out, _) = t.run(&["show", "shop.json", "6-mm-upcut"]);
-    assert!(out.contains("My router: 13"), "{out}");
+    assert!(out.contains("Generic GRBL router: 14"), "{out}");
 
     // Editing by name works; the id never changes.
     let (ok, _, err) = t.run(&["edit", "shop.json", "6 mm upcut", "--units", "mm", "--angle", "0"]);
@@ -144,7 +144,7 @@ fn errors_are_plain_and_files_survive() {
     assert!(!ok);
     assert!(err.contains("not a number"), "{err}");
     let (ok, out, _) = t.run(&["check", "shop.json"]);
-    assert!(ok && out.contains("13 tools"), "{out}");
+    assert!(ok && out.contains("14 tools"), "{out}");
 
     // A bad tool kind lists the choices.
     let (ok, _, err) = t.run(&["add", "shop.json", "--name", "x", "--kind", "spade"]);
@@ -183,7 +183,7 @@ fn import_export_round_trip() {
     // Importing another database merges same-named groups; colliding ids get new ones.
     let (ok, out, err) = t.run(&["import", "shop.json", "other.json"]);
     assert!(ok, "{err}");
-    assert!(out.contains("imported 13 tools"), "{out}");
+    assert!(out.contains("imported 14 tools"), "{out}");
     assert!(out.contains("given new ids"), "{out}");
     let (ok, out, _) = t.run(&["check", "shop.json"]);
     assert!(ok, "{out}");
@@ -260,7 +260,7 @@ fn copy_works_without_a_name_and_check_lists_warnings() {
     assert!(ok, "{err}");
     assert!(out.contains("6-mm-end-mill-copy"), "{out}");
     let (ok, out, _) = t.run(&["show", "shop.json", "6 mm end mill copy"]);
-    assert!(ok && out.contains("group:   End Mills") && out.contains("My router: 13"), "{out}");
+    assert!(ok && out.contains("group:   End Mills") && out.contains("Generic GRBL router: 14"), "{out}");
 
     // A file Carvepath would open but that has problems: check passes and says what they are.
     let text = t.read("shop.json").replacen("\"angle_deg\": 60.0", "\"angle_deg\": 0.0", 1);
@@ -277,7 +277,7 @@ fn import_reports_what_it_changed() {
     assert!(t.run(&["init", "b.json"]).0);
     let (ok, out, err) = t.run(&["import", "a.json", "b.json"]);
     assert!(ok, "{err}");
-    assert!(out.contains("13 renamed") && out.contains("13 tool numbers left off"), "{out}");
+    assert!(out.contains("14 renamed") && out.contains("14 tool numbers left off"), "{out}");
     let (_, out, _) = t.run(&["check", "a.json"]);
     assert!(!out.contains("warning"), "{out}");
 }
@@ -288,11 +288,11 @@ fn import_a_vectric_database_onto_my_machine() {
     std::fs::write(t.0.join("tools.vtdb"), include_bytes!("data/vectric-sample.vtdb")).expect("write");
     let (ok, _, err) = t.run(&["init", "shop.json", "--empty"]);
     assert!(ok, "{err}");
-    let (ok, out, err) = t.run(&["import", "shop.json", "tools.vtdb", "--machine", "My router"]);
+    let (ok, out, err) = t.run(&["import", "shop.json", "tools.vtdb", "--machine", "Generic GRBL router"]);
     assert!(ok, "{err}");
     assert!(out.contains("imported 7 tools"), "{out}");
     assert!(err.contains("form tool"), "the left-out tool is reported: {err}");
-    let (ok, out, _) = t.run(&["show", "shop.json", "T3", "--machine", "My router"]);
+    let (ok, out, _) = t.run(&["show", "shop.json", "T3", "--machine", "Generic GRBL router"]);
     assert!(ok && out.contains("1/4\" Upcut"), "{out}");
     // --machine is only for a Vectric file.
     let (ok, _, err) = t.run(&["import", "shop.json", "shop.json", "--machine", "X"]);
@@ -791,29 +791,29 @@ fn tool_numbers_run_to_the_hosts_range() {
     // The host's engine takes numbers 1 to 9999, so a number above the old 40 cap is one the
     // tool may take — past the old cap's edge and at the range's top alike. (Not 90: the
     // starter's laser holds T90, and a clash is refused on its own terms.)
-    let (ok, _, err) = t.run(&["add", "shop.json", "--name", "big t", "--diameter", "6", "--number", "My router,45"]);
+    let (ok, _, err) = t.run(&["add", "shop.json", "--name", "big t", "--diameter", "6", "--number", "Generic GRBL router,45"]);
     assert!(ok, "{err}");
     let (ok, out, _) = t.run(&["show", "shop.json", "big t"]);
-    assert!(ok && out.contains("My router: 45"), "{out}");
-    let (ok, _, err) = t.run(&["add", "shop.json", "--name", "top", "--diameter", "6", "--number", "My router,9999"]);
+    assert!(ok && out.contains("Generic GRBL router: 45"), "{out}");
+    let (ok, _, err) = t.run(&["add", "shop.json", "--name", "top", "--diameter", "6", "--number", "Generic GRBL router,9999"]);
     assert!(ok, "{err}");
 
     // edit takes a new number inside the range, replacing the machine's row.
-    let (ok, _, err) = t.run(&["edit", "shop.json", "big t", "--number", "My router,1234"]);
+    let (ok, _, err) = t.run(&["edit", "shop.json", "big t", "--number", "Generic GRBL router,1234"]);
     assert!(ok, "{err}");
     let (ok, out, _) = t.run(&["show", "shop.json", "big t"]);
-    assert!(ok && out.contains("My router: 1234"), "{out}");
+    assert!(ok && out.contains("Generic GRBL router: 1234"), "{out}");
 
     // Outside the range — 0 and anything above 9999 — is refused in the range's own words, and
     // the database is unchanged.
-    let (ok, _, err) = t.run(&["add", "shop.json", "--name", "zero", "--diameter", "6", "--number", "My router,0"]);
+    let (ok, _, err) = t.run(&["add", "shop.json", "--name", "zero", "--diameter", "6", "--number", "Generic GRBL router,0"]);
     assert!(!ok);
     assert!(err.contains("1 to 9999"), "{err}");
-    let (ok, _, err) = t.run(&["add", "shop.json", "--name", "over", "--diameter", "6", "--number", "My router,10000"]);
+    let (ok, _, err) = t.run(&["add", "shop.json", "--name", "over", "--diameter", "6", "--number", "Generic GRBL router,10000"]);
     assert!(!ok);
     assert!(err.contains("1 to 9999"), "{err}");
     let (ok, out, _) = t.run(&["check", "shop.json"]);
-    assert!(ok && out.contains("15 tools"), "{out}");
+    assert!(ok && out.contains("16 tools"), "{out}");
 }
 
 #[test]
@@ -830,7 +830,7 @@ fn a_copy_takes_the_next_free_number_past_the_old_cap() {
         let mut c = proto.clone();
         c["id"] = serde_json::json!(format!("fill-{}", i + 1));
         c["name"] = serde_json::json!(format!("Fill bit {}", i + 1));
-        c["numbers"] = serde_json::json!([{ "machine": "My router", "number": n }]);
+        c["numbers"] = serde_json::json!([{ "machine": "Generic GRBL router", "number": n }]);
         tools.push(c);
     }
     std::fs::write(t.0.join("shop.json"), serde_json::to_string(&doc).expect("json")).expect("write");
@@ -840,7 +840,7 @@ fn a_copy_takes_the_next_free_number_past_the_old_cap() {
     let (ok, _, err) = t.run(&["copy", "shop.json", "T3"]);
     assert!(ok, "{err}");
     let (ok, out, _) = t.run(&["show", "shop.json", "6 mm end mill copy"]);
-    assert!(ok && out.contains("My router: 41"), "{out}");
+    assert!(ok && out.contains("Generic GRBL router: 41"), "{out}");
 }
 
 #[test]

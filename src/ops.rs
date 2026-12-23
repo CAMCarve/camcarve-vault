@@ -295,18 +295,37 @@ pub fn add(lib: &mut Library, s: &ToolSpec) -> Result<String, String> {
         units: s.units,
         extra: Extra::new(),
     };
-    // No numbers given and the database knows exactly one machine: take the next free number on
-    // it, the way the plugin's tool form does. More than one machine: nothing is guessable.
-    if t.numbers.is_empty() && lib.machines.len() == 1 {
-        let machine = lib.machines[0].clone();
-        if let Some(n) = free_number(lib, &machine) {
-            t.numbers.push(Number::new(machine, n));
+    if t.numbers.is_empty() {
+        if let Some(machine) = machine_for(lib, &t) {
+            if let Some(n) = free_number(lib, &machine) {
+                t.numbers.push(Number::new(machine, n));
+            }
         }
     }
     note_names(lib, &t);
     lib.group_mut(group).tools.push(t.clone());
     lib.check()?;
     Ok(t.id)
+}
+
+/// The machine a new tool given no number takes its next free one on, where only one can be meant:
+/// the database's only machine, as the plugin's tool form does; else the one its cutting data is
+/// for; else the one the tools of its sort are numbered on, so a bit goes to the router and a
+/// laser to the laser. `None` where that leaves a choice.
+fn machine_for(lib: &Library, t: &LibTool) -> Option<String> {
+    fn only<'a>(names: impl Iterator<Item = &'a String>) -> Option<String> {
+        let mut names = names.filter(|n| !n.trim().is_empty());
+        let first = names.next()?;
+        names.all(|n| n.eq_ignore_ascii_case(first)).then(|| first.clone())
+    }
+    if let Some(machine) = only(lib.machines.iter()) {
+        return Some(machine);
+    }
+    if t.cutting.iter().any(|c| !c.machine.trim().is_empty()) {
+        return only(t.cutting.iter().map(|c| &c.machine));
+    }
+    let laser = |t: &LibTool| t.geometry.kind == ToolKind::Laser;
+    only(lib.tools().filter(|(_, o)| laser(o) == laser(t)).flat_map(|(_, o)| &o.numbers).map(|n| &n.machine))
 }
 
 /// Edit the tool `key` names (id, name, or number on `machine`). `None` fields stay as they are;

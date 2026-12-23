@@ -12,6 +12,7 @@
 pub mod coherence;
 pub mod db;
 pub mod links;
+pub mod machines;
 pub mod materials;
 pub mod ops;
 // The web UI server needs TCP sockets, which wasm32-wasip2 has no way to open; it is native-only.

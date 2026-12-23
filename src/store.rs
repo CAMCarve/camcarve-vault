@@ -47,6 +47,13 @@ pub fn save_materials(path: &Path, db: &crate::materials::Materials) -> Result<(
     write_text(path, &text)
 }
 
+/// The machine library's save: the same, for `machines.json`.
+pub fn save_machines(path: &Path, db: &crate::machines::Machines) -> Result<(), String> {
+    db.check()?;
+    let text = db.to_text()?;
+    write_text(path, &text)
+}
+
 /// Write text atomically and durably, keeping an existing file's permissions.
 pub fn write_text(path: &Path, text: &str) -> Result<(), String> {
     let tmp = temp_path(path);

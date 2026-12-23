@@ -56,6 +56,7 @@ use serde::Deserialize;
 
 use crate::coherence;
 use crate::db::{Library, ToolKind};
+use crate::machines::MACHINES_FILE;
 use crate::materials::{Materials, MATERIALS_FILE};
 use crate::ops::{self, ToolSpec};
 use crate::store;
@@ -541,7 +542,8 @@ struct CopyMatBody {
 
 /// Resolve a database name to a path inside `dir`, or refuse. Names are file names only: no
 /// separators, no dot-dot, must end in .json (the extension is added when missing). The name
-/// `materials.json` belongs to the folder's material database, not to a tool database.
+/// `materials.json` belongs to the folder's material database and `machines.json` to its machine
+/// library, not to a tool database.
 fn db_path(dir: &Path, name: &str) -> Result<PathBuf, String> {
     let name = name.trim();
     if name.is_empty() || name.contains(['/', '\\', '\0']) || name.contains("..") || name.starts_with('.') {
@@ -551,6 +553,9 @@ fn db_path(dir: &Path, name: &str) -> Result<PathBuf, String> {
     let stem = lower.strip_suffix(".json").unwrap_or(&lower);
     if stem == "materials" {
         return Err(format!("'{name}' is the folder's material database — the Materials manager owns it, not a tool database"));
+    }
+    if stem == "machines" {
+        return Err(format!("'{name}' is the folder's machine library, not a tool database"));
     }
     let name = if name.to_ascii_lowercase().ends_with(".json") { name.to_string() } else { format!("{name}.json") };
     Ok(dir.join(name))
@@ -703,8 +708,13 @@ fn list_dbs(dir: &Path) -> Result<serde_json::Value, String> {
     let mut names: Vec<String> = entries
         .filter_map(|e| e.ok())
         .map(|e| e.file_name().to_string_lossy().into_owned())
-        // The material database is not a tool database: the Materials manager owns it.
-        .filter(|n| !n.starts_with('.') && n.to_ascii_lowercase().ends_with(".json") && !n.eq_ignore_ascii_case(MATERIALS_FILE))
+        // The material database and the machine library are not tool databases.
+        .filter(|n| {
+            !n.starts_with('.')
+                && n.to_ascii_lowercase().ends_with(".json")
+                && !n.eq_ignore_ascii_case(MATERIALS_FILE)
+                && !n.eq_ignore_ascii_case(MACHINES_FILE)
+        })
         .collect();
     names.sort();
     let dbs: Vec<serde_json::Value> = names

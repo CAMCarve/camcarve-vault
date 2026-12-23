@@ -1071,3 +1071,15 @@ fn the_report_says_nothing_is_unused_when_the_folder_holds_no_tool_databases() {
 
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+#[test]
+fn the_machine_library_is_no_tool_database() {
+    let dir = temp_dir("machines");
+    std::fs::write(dir.join("machines.json"), camcarve_vault::starter::MACHINES).expect("write");
+    let port = start(dir.clone());
+    assert_eq!(get_json(port, "/api/dbs")["dbs"].as_array().expect("array").len(), 0);
+    let (status, body) = req(port, "POST", "/api/new", Some(r#"{"name": "Machines", "starter": true}"#));
+    assert!(status >= 400 && body.contains("machine library"), "{status} {body}");
+    assert_eq!(std::fs::read_to_string(dir.join("machines.json")).expect("read"), camcarve_vault::starter::MACHINES);
+    let _ = std::fs::remove_dir_all(dir);
+}

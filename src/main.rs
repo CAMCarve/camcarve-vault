@@ -6,10 +6,11 @@ use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
 use camcarve_vault::db::{Cutting, Library, ToolKind, Units, DEFAULT_FILE};
+use camcarve_vault::machines::{Dialect, Machine, Machines, ProgramUnits, SpindleStart, ToolChange, MACHINES_FILE};
 use camcarve_vault::ops::{self, ToolSpec};
 
 const USAGE: &str = "\
-CAMCarve Vault — manage Carvepath tool databases and their materials
+CAMCarve Vault — manage Carvepath tool databases, machines and materials
 
 usage:
   camcarve-vault init    [FILE] [--empty] [--force]     make a new database (starter set, or --empty)
@@ -52,6 +53,24 @@ material commands — the folder's materials.json, or --materials FILE:
                                                          make the database with the starter set, or
                                                          add the starters it lacks
 
+machine commands — the folder's machines.json, or --machines FILE:
+  camcarve-vault machine list [--machines FILE] [--json]
+                                                         list the machines, with how many tools have
+                                                         cutting data or a number for each
+  camcarve-vault machine add [--machines FILE] --name NAME [options]
+                                                         add a machine; makes the file with the
+                                                         starter machines if the folder has none yet
+  camcarve-vault machine edit [--machines FILE] KEY [options]
+                                                         change a machine; only given options change
+  camcarve-vault machine copy [--machines FILE] KEY [--as NAME]
+                                                         copy a machine (default name: \"NAME copy\")
+  camcarve-vault machine delete [--machines FILE] KEY
+                                                         remove a machine, and name the tools that
+                                                         have cutting data or a number for it
+  camcarve-vault machine restore-starters [--machines FILE]
+                                                         make the library with the starter machines,
+                                                         or add the starters it lacks
+
 options for material add and edit:
   --name NAME            material name (add: required; edit: rename)
   --category CAT         one of: wood, plastic, metal, foam, composite, other
@@ -63,6 +82,30 @@ options for material add and edit:
   --warning TEXT         a hazard to show when it is picked
   --laser YES|NO|UNKNOWN whether a laser may cut it
   --cuts-like KEY        the material this one cuts like, by id or name
+
+options for machine add and edit (lengths in mm; \"none\" clears one marked *):
+  --name NAME            machine name (add: required; edit: rename, its tools stay linked)
+  --notes TEXT           free-form notes
+  --spindle YES|NO       it has a spindle (add: yes, unless --laser yes is given)
+  --laser YES|NO         it has a laser; a machine has one, the other or both
+  --controller NAME      grbl, mach, masso, linuxcnc or marlin
+  --units mm|in *        the units the program is written in; none: the job's
+  --tool-change HOW      pause (M0, a manual change) or m6
+  --spindle-start HOW *  after starting the spindle: pause, wait or go
+  --spindle-wait S       seconds to wait for the spindle
+  --clearance MM         rapid moves this far above the material (Z1)
+  --plunge-gap MM *      rapid down to this far above the material, then plunge (Z2)
+  --home X,Y,Z           where the program starts, Z above the material
+  --return-home YES|NO   end there too
+  --laser-max-s S        the S value for full power ($30 on GRBL)
+  --laser-power MODE     dynamic (M4) or constant (M3)
+  --laser-motors-on YES|NO   start with M17
+  --laser-air-codes YES|NO   write M8/M9 round toolpaths with air assist
+  --laser-return-home YES|NO go back to X0 Y0 at the end
+  --travel-x MM *        travel in X; also --travel-y, --travel-z
+  --max-rpm RPM *        the fastest the spindle turns
+  --max-feed MM/MIN *    the fastest it feeds
+  --library NAME *       its default tool database: the file's name, without .json
 
 options for add and edit:
   --name NAME            tool name (add: required; edit: rename, keeps the id)
@@ -92,7 +135,8 @@ options for add and edit:
 a tool is named by KEY: its id, its name (any case), or its number on --machine
 (\"7\", \"T7\", \"#7\"). FILE defaults to ./carvepath-tools.json. A material is named by
 KEY: its id, its name, or one of its other names (any case); the material database
-defaults to ./materials.json — the file a folder holds beside its tool databases.
+defaults to ./materials.json — the file a folder holds beside its tool databases. A machine is
+named by KEY: its id or its name (any case); the library defaults to ./machines.json.
 
 examples:
   camcarve-vault init shop.json
@@ -103,6 +147,7 @@ examples:
   camcarve-vault list shop.json --machine \"My router\"
   camcarve-vault edit shop.json T7 --diameter 6.35 --units mm
   camcarve-vault material add --name \"Baltic birch\" --category wood --thickness 12 --thickness 3/4in
+  camcarve-vault machine add --name \"Shop router\" --travel-x 810 --travel-y 810 --travel-z 120
 ";
 
 fn main() -> ExitCode {
@@ -190,6 +235,47 @@ fn material_flags(sub: &str) -> Option<Flags> {
         "copy" => f(&["materials", "as"], &[], 1),
         "delete" => f(&["materials"], &[], 1),
         "restore-starters" => f(&["materials"], &[], 0),
+        _ => None,
+    }
+}
+
+/// What `machine <sub>` takes.
+fn machine_flags(sub: &str) -> Option<Flags> {
+    const MACHINE_VALUES: [&str; 25] = [
+        "machines",
+        "name",
+        "notes",
+        "spindle",
+        "laser",
+        "controller",
+        "units",
+        "tool-change",
+        "spindle-start",
+        "spindle-wait",
+        "clearance",
+        "plunge-gap",
+        "home",
+        "return-home",
+        "laser-max-s",
+        "laser-power",
+        "laser-motors-on",
+        "laser-air-codes",
+        "laser-return-home",
+        "travel-x",
+        "travel-y",
+        "travel-z",
+        "max-rpm",
+        "max-feed",
+        "library",
+    ];
+    let f = |values, switches, positionals| Some(Flags { values, switches, positionals });
+    match sub {
+        "list" => f(&["machines"], &["json"], 0),
+        "add" => f(&MACHINE_VALUES, &[], 0),
+        "edit" => f(&MACHINE_VALUES, &[], 1),
+        "copy" => f(&["machines", "as"], &[], 1),
+        "delete" => f(&["machines"], &[], 1),
+        "restore-starters" => f(&["machines"], &[], 0),
         _ => None,
     }
 }
@@ -1011,6 +1097,314 @@ fn run_material(args: &[String]) -> Result<ExitCode, String> {
     }
 }
 
+// -------------------------------------------------------------- machines ----
+
+/// The machines file a command works on: `--machines FILE`, or `machines.json` in the cwd.
+fn machines_file(cli: &Cli) -> PathBuf {
+    cli.get("machines").map(PathBuf::from).unwrap_or_else(|| PathBuf::from(MACHINES_FILE))
+}
+
+fn load_machines(path: &Path) -> Result<Machines, String> {
+    match std::fs::read_to_string(path) {
+        Ok(text) => Machines::parse(&text).map_err(|e| format!("{}: {e}", path.display())),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Err(format!(
+            "no such file: {} — make one with the starter machines: `camcarve-vault machine restore-starters --machines {}`",
+            path.display(),
+            path.display()
+        )),
+        Err(e) => Err(format!("{} can't be read: {e}", path.display())),
+    }
+}
+
+/// The folders that hold a machine library's tool databases: its own, and the `tool-libraries`
+/// folder SolidCraft keeps below it.
+fn library_folders(machines: &Path) -> Vec<PathBuf> {
+    let here = folder_of(machines).to_path_buf();
+    let below = here.join(camcarve_vault::links::LIBRARY_FOLDER);
+    if below.is_dir() {
+        vec![here, below]
+    } else {
+        vec![here]
+    }
+}
+
+/// Every tool database a machine library's machines may be used in, by path.
+fn machine_libs(machines: &Path) -> Vec<(PathBuf, Library)> {
+    let mut out = Vec::new();
+    for folder in library_folders(machines) {
+        let (libs, notes) = camcarve_vault::coherence::scan_folder(&folder, camcarve_vault::materials::MATERIALS_FILE);
+        for n in &notes {
+            // The library itself, under another name, is no news.
+            if !machines.file_name().is_some_and(|f| n.starts_with(&*f.to_string_lossy())) {
+                eprintln!("note: {n}");
+            }
+        }
+        out.extend(libs.into_iter().map(|(name, lib)| (folder.join(name), lib)));
+    }
+    out
+}
+
+/// `--name yes|no`.
+fn opt_yes(cli: &Cli, name: &str) -> Result<Option<bool>, String> {
+    match cli.get(name).map(|s| s.trim().to_ascii_lowercase()).as_deref() {
+        None => Ok(None),
+        Some("yes") => Ok(Some(true)),
+        Some("no") => Ok(Some(false)),
+        Some(s) => Err(format!("--{name} '{s}' is not yes or no")),
+    }
+}
+
+/// `--name NUMBER`, or `none` to clear it.
+fn opt_open(cli: &Cli, name: &str) -> Result<Option<Option<f64>>, String> {
+    match cli.get(name) {
+        Some(s) if s.trim().eq_ignore_ascii_case("none") => Ok(Some(None)),
+        _ => Ok(opt_f64(cli, name)?.map(Some)),
+    }
+}
+
+/// `--name WORD`, one of `words`.
+fn opt_word<T: Copy>(cli: &Cli, name: &str, words: &[(&str, T)]) -> Result<Option<T>, String> {
+    let Some(given) = cli.get(name) else { return Ok(None) };
+    match words.iter().find(|(w, _)| given.trim().eq_ignore_ascii_case(w)) {
+        Some((_, v)) => Ok(Some(*v)),
+        None => Err(format!("--{name} '{given}' is not one of {}", words.iter().map(|(w, _)| *w).collect::<Vec<_>>().join(", "))),
+    }
+}
+
+/// The spec `machine add` and `machine edit` build from flags: only what is given is set.
+fn machine_spec(cli: &Cli) -> Result<ops::MachineSpec, String> {
+    let home = match cli.get("home") {
+        None => [None; 3],
+        Some(s) => {
+            let parts = s.split(',').map(|p| p.trim().parse::<f64>()).collect::<Result<Vec<_>, _>>().unwrap_or_default();
+            let [x, y, z] = parts[..] else { return Err(format!("--home '{s}' is not X,Y,Z, as in 0,0,20")) };
+            [Some(x), Some(y), Some(z)]
+        }
+    };
+    let library = cli.get("library").map(|n| (!n.trim().eq_ignore_ascii_case("none")).then(|| n.trim().to_string()));
+    Ok(ops::MachineSpec {
+        name: cli.get("name").map(str::to_string),
+        notes: cli.get("notes").map(str::to_string),
+        spindle: opt_yes(cli, "spindle")?,
+        laser: opt_yes(cli, "laser")?,
+        dialect: opt_word(
+            cli,
+            "controller",
+            &[
+                ("grbl", Dialect::Grbl),
+                ("mach", Dialect::Mach),
+                ("masso", Dialect::Masso),
+                ("linuxcnc", Dialect::LinuxCnc),
+                ("marlin", Dialect::Marlin),
+            ],
+        )?,
+        units: opt_word(cli, "units", &[("mm", Some(ProgramUnits::Mm)), ("in", Some(ProgramUnits::Inch)), ("none", None)])?,
+        tool_change: opt_word(cli, "tool-change", &[("pause", ToolChange::Pause), ("m6", ToolChange::M6)])?,
+        spindle_start: opt_word(
+            cli,
+            "spindle-start",
+            &[("pause", Some(SpindleStart::Pause)), ("wait", Some(SpindleStart::Wait)), ("go", Some(SpindleStart::None)), ("none", None)],
+        )?,
+        spindle_delay_s: opt_f64(cli, "spindle-wait")?,
+        safe_z: opt_f64(cli, "clearance")?,
+        plunge_gap: opt_open(cli, "plunge-gap")?,
+        home_x: home[0],
+        home_y: home[1],
+        home_z: home[2],
+        return_home: opt_yes(cli, "return-home")?,
+        s_max: opt_f64(cli, "laser-max-s")?,
+        dynamic_power: opt_word(cli, "laser-power", &[("dynamic", true), ("constant", false)])?,
+        enable_steppers: opt_yes(cli, "laser-motors-on")?,
+        air_assist_codes: opt_yes(cli, "laser-air-codes")?,
+        laser_return_home: opt_yes(cli, "laser-return-home")?,
+        travel_x: opt_open(cli, "travel-x")?,
+        travel_y: opt_open(cli, "travel-y")?,
+        travel_z: opt_open(cli, "travel-z")?,
+        max_rpm: opt_open(cli, "max-rpm")?,
+        max_feed: opt_open(cli, "max-feed")?,
+        library_id: library.as_ref().and_then(|l| l.as_deref()).and_then(|name| library_id(&machines_file(cli), name)),
+        library,
+    })
+}
+
+/// The hidden id of the tool database `name`, when a folder of the machine library's holds it and
+/// SolidCraft has given it one.
+fn library_id(machines: &Path, name: &str) -> Option<String> {
+    let file = format!("{name}.json");
+    library_folders(machines).iter().rev().find_map(|folder| {
+        let text = std::fs::read_to_string(folder.join(&file)).ok()?;
+        Library::parse(&text).ok()?.hidden_id().map(str::to_string)
+    })
+}
+
+fn cmd_machine_list(cli: &Cli) -> Result<ExitCode, String> {
+    let path = machines_file(cli);
+    let db = load_machines(&path)?;
+    let libs = machine_libs(&path);
+    let tools = |m: &Machine| libs.iter().map(|(_, lib)| camcarve_vault::coherence::tools_on(lib, &m.id, &m.name).len()).sum::<usize>();
+    if cli.has("json") {
+        let mut out = Vec::new();
+        for m in &db.machines {
+            let mut v = serde_json::to_value(m).map_err(|e| e.to_string())?;
+            v["tools"] = serde_json::json!(tools(m));
+            out.push(v);
+        }
+        println!("{}", serde_json::to_string_pretty(&out).map_err(|e| e.to_string())?);
+        return Ok(ExitCode::SUCCESS);
+    }
+    if db.machines.is_empty() {
+        println!("no machines in {} — `camcarve-vault machine restore-starters` adds the starter machines", path.display());
+        return Ok(ExitCode::SUCCESS);
+    }
+    let mut rows = vec![["NAME", "HAS", "CONTROLLER", "TRAVEL (MM)", "TOOLS", "TOOL DATABASE"].map(str::to_string)];
+    for m in &db.machines {
+        let has = match (m.spindle, m.laser) {
+            (true, true) => "spindle, laser",
+            (true, false) => "spindle",
+            _ => "laser",
+        };
+        let travel = [m.travel_x, m.travel_y, m.travel_z];
+        let travel = if travel.iter().all(Option::is_none) {
+            "-".to_string()
+        } else {
+            travel.map(|t| t.map(ops::show_thickness).unwrap_or_else(|| "?".into())).join(" x ")
+        };
+        let library = m.library.clone().unwrap_or_else(|| "-".into());
+        rows.push([m.name.clone(), has.into(), m.dialect.name().into(), travel, tools(m).to_string(), library]);
+    }
+    let width = |col: usize| rows.iter().map(|r| r[col].chars().count()).max().unwrap_or(0);
+    let w: Vec<usize> = (0..5).map(width).collect();
+    for r in &rows {
+        println!("{:<a$}  {:<b$}  {:<c$}  {:<d$}  {:>e$}  {}", r[0], r[1], r[2], r[3], r[4], r[5], a = w[0], b = w[1], c = w[2], d = w[3], e = w[4]);
+    }
+    Ok(ExitCode::SUCCESS)
+}
+
+fn cmd_machine_add(cli: &Cli) -> Result<ExitCode, String> {
+    let path = machines_file(cli);
+    // As with materials, a new file is made with the starters: SolidCraft never re-seeds one.
+    let made = !path.exists();
+    let mut db = if made { camcarve_vault::machines::starter_machines() } else { load_machines(&path)? };
+    let mut s = machine_spec(cli)?;
+    // A machine is a router unless it is said to be a laser.
+    s.spindle = s.spindle.or(Some(s.laser != Some(true)));
+    let id = ops::machine_add(&mut db, &s)?;
+    camcarve_vault::store::save_machines(&path, &db)?;
+    if made {
+        println!("made {} with the {} starter machines", path.display(), db.machines.len() - 1);
+    }
+    println!("added {}", db.find(&id).map_or(id.as_str(), |m| m.name.as_str()));
+    Ok(ExitCode::SUCCESS)
+}
+
+fn machine_key(cli: &Cli) -> Result<&str, String> {
+    cli.positionals.first().map(String::as_str).ok_or_else(|| "which machine? give its name or id".to_string())
+}
+
+fn cmd_machine_edit(cli: &Cli) -> Result<ExitCode, String> {
+    let path = machines_file(cli);
+    let mut db = load_machines(&path)?;
+    let key = machine_key(cli)?;
+    let old = db.find(key).cloned();
+    ops::machine_edit(&mut db, key, &machine_spec(cli)?)?;
+    let new = old.as_ref().and_then(|m| db.find(&m.id)).map(|m| m.name.clone()).unwrap_or_default();
+    // Data linked by id follows a rename by itself. Data from before the ids has only the old
+    // name, so it is linked first, while the library still has a machine of that name.
+    if let Some(old) = old.filter(|m| camcarve_vault::materials::folded(&m.name) != camcarve_vault::materials::folded(&new)) {
+        link_by_name(&path, &old)?;
+    }
+    camcarve_vault::store::save_machines(&path, &db)?;
+    println!("updated {new}");
+    Ok(ExitCode::SUCCESS)
+}
+
+/// Give the machine's id to the cutting rows and numbers that go by its name alone, in every tool
+/// database of the library's folders.
+fn link_by_name(machines: &Path, m: &Machine) -> Result<(), String> {
+    for (file, mut lib) in machine_libs(machines) {
+        let linked = camcarve_vault::links::link_machine(&mut lib, &m.id, &m.name);
+        if linked > 0 {
+            camcarve_vault::store::save(&file, &lib).map_err(|e| format!("{e}; the machine isn't renamed"))?;
+            println!("linked {linked} entries in {} to it", file.display());
+        }
+    }
+    Ok(())
+}
+
+fn cmd_machine_copy(cli: &Cli) -> Result<ExitCode, String> {
+    let path = machines_file(cli);
+    let mut db = load_machines(&path)?;
+    let key = machine_key(cli)?;
+    let id = ops::machine_copy(&mut db, key, cli.get("as"))?;
+    camcarve_vault::store::save_machines(&path, &db)?;
+    println!("copied {key} as {}", db.find(&id).map_or(id.as_str(), |m| m.name.as_str()));
+    Ok(ExitCode::SUCCESS)
+}
+
+fn cmd_machine_delete(cli: &Cli) -> Result<ExitCode, String> {
+    let path = machines_file(cli);
+    let mut db = load_machines(&path)?;
+    let gone = ops::machine_delete(&mut db, machine_key(cli)?)?;
+    camcarve_vault::store::save_machines(&path, &db)?;
+    println!("deleted {}", gone.name);
+    for (file, lib) in machine_libs(&path) {
+        let tools = camcarve_vault::coherence::tools_on(&lib, &gone.id, &gone.name);
+        if !tools.is_empty() {
+            println!("note: {} still has cutting data or a number for it on: {}", file.display(), tools.join(", "));
+        }
+    }
+    Ok(ExitCode::SUCCESS)
+}
+
+fn cmd_machine_restore(cli: &Cli) -> Result<ExitCode, String> {
+    let path = machines_file(cli);
+    let made = !path.exists();
+    let mut db = if made { Machines::default() } else { load_machines(&path)? };
+    let (added, skipped) = db.restore_starters();
+    if made || !added.is_empty() {
+        camcarve_vault::store::save_machines(&path, &db)?;
+    }
+    if added.is_empty() {
+        println!("no starter machine to add to {}", path.display());
+    } else {
+        println!("added to {}: {}", path.display(), added.join(", "));
+    }
+    for (name, in_place) in &skipped {
+        println!("left out '{name}' — '{in_place}' is in its place");
+    }
+    Ok(ExitCode::SUCCESS)
+}
+
+fn run_machine(args: &[String]) -> Result<ExitCode, String> {
+    let Some(sub) = args.first() else {
+        eprint!("{USAGE}");
+        return Ok(ExitCode::from(2));
+    };
+    if args.iter().any(|a| a == "--help" || a == "-h") {
+        print!("{USAGE}");
+        return Ok(ExitCode::SUCCESS);
+    }
+    let Some(spec) = machine_flags(sub) else {
+        eprint!("camcarve-vault: 'machine {sub}' is not a command; try list, add, edit, copy, delete or restore-starters\n\n{USAGE}");
+        return Ok(ExitCode::from(2));
+    };
+    let cli = match Cli::parse(sub, &args[1..], &spec) {
+        Ok(cli) => cli,
+        Err(msg) => {
+            eprintln!("camcarve-vault: machine {sub}: {msg}\nrun `camcarve-vault --help` for usage");
+            return Ok(ExitCode::from(2));
+        }
+    };
+    match sub.as_str() {
+        "list" => cmd_machine_list(&cli),
+        "add" => cmd_machine_add(&cli),
+        "edit" => cmd_machine_edit(&cli),
+        "copy" => cmd_machine_copy(&cli),
+        "delete" => cmd_machine_delete(&cli),
+        _ => cmd_machine_restore(&cli),
+    }
+}
+
 // ---------------------------------------------------------------- dispatch ----
 
 fn run(args: &[String]) -> Result<ExitCode, String> {
@@ -1024,6 +1418,9 @@ fn run(args: &[String]) -> Result<ExitCode, String> {
     }
     if command == "material" {
         return run_material(&args[1..]);
+    }
+    if command == "machine" {
+        return run_machine(&args[1..]);
     }
     let Some(spec) = flags_for(command) else {
         eprint!("camcarve-vault: '{command}' is not a command\n\n{USAGE}");

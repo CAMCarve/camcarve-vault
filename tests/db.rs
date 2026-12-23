@@ -878,3 +878,19 @@ fn a_tools_id_says_nothing_of_its_name() {
     ops::import(&mut clash, &other, None).expect("import");
     assert!(clash.tools().all(|(_, t)| camcarve_vault::ids::is_guid(&t.id)));
 }
+
+/// The starters' ids are fixed, and GUIDs like every other: SolidCraft ships the same ones.
+#[test]
+fn every_starter_id_is_a_guid() {
+    let lib = starter();
+    let machines = camcarve_vault::machines::starter_machines();
+    let materials = camcarve_vault::materials::starter_materials();
+    let ids: Vec<&str> = (lib.tools().map(|(_, t)| t.id.as_str()))
+        .chain(machines.machines.iter().map(|m| m.id.as_str()))
+        .chain(materials.materials.iter().map(|m| m.id.as_str()))
+        .collect();
+    assert_eq!(ids.iter().collect::<std::collections::BTreeSet<_>>().len(), ids.len());
+    for id in ids {
+        assert!(camcarve_vault::ids::is_guid(id), "{id}");
+    }
+}

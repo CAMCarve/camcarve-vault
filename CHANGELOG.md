@@ -12,6 +12,8 @@ release workflow refuses a tag `vX.Y.Z` without a `## X.Y.Z` section.
 - Every id the Vault makes is a random GUID (#30), never made from the tool's or material's name.
   SolidCraft and the Vault add to the same files, and could give two different records one id.
   `add` and `copy` now print the name with the id: `added 6 mm upcut (1jjd15ax…)`.
+  The starters have fixed GUIDs, the same ones SolidCraft ships. Ids in files you already have are
+  left as they are.
 - The tool editor lists the machines a tool is used on, each with its number, and shows the cutting
   data for one of them at a time (#25). Machines and materials are picked from your libraries and
   linked by id. A name that is none of yours is marked, and kept. Saving a tool sends back every row

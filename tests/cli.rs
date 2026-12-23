@@ -635,6 +635,25 @@ fn gapped_folder(t: &Temp) {
     std::fs::write(t.0.join("materials.json"), serde_json::to_string_pretty(&mats).expect("json")).expect("write");
 }
 
+/// What a new user has before changing anything is nothing to be warned about.
+#[test]
+fn a_fresh_starter_set_has_no_warnings() {
+    let t = Temp::new("freshstarters");
+    for make in [&["init", "shop.json"][..], &["machine", "restore-starters"], &["material", "restore-starters"]] {
+        let (ok, _, err) = t.run(make);
+        assert!(ok, "{err}");
+    }
+    let (ok, out, err) = t.run(&["check", "shop.json"]);
+    assert!(ok, "{err}");
+    assert_eq!((out.lines().count(), err.as_str()), (1, ""), "{out}");
+    assert!(out.starts_with("OK: 14 tools"), "{out}");
+    // The two starters no tool cuts still say so in the list.
+    let (_, out, _) = t.run(&["material", "list", "--json"]);
+    let rows: Vec<serde_json::Value> = serde_json::from_str(&out).expect("json");
+    let uncut: Vec<&str> = rows.iter().filter(|m| m["rows"] == 0).map(|m| m["name"].as_str().expect("name")).collect();
+    assert_eq!(uncut, ["ABS", "Carbon fibre"]);
+}
+
 #[test]
 fn check_and_list_report_coherence_on_a_gapped_folder() {
     let t = Temp::new("matcoherence");
@@ -644,13 +663,9 @@ fn check_and_list_report_coherence_on_a_gapped_folder() {
     assert!(ok, "{err}");
     // The orphan row: named by no database material, and no lender's either.
     assert!(out.contains("cutting data names 'Unobtainium'"), "{out}");
-    // Plywood is not called unused: the tool holds a blank-material row, and a blank row serves
-    // every job in the host — no material in this folder is one the export would refuse.
-    assert!(!out.contains("Plywood: no tool holds cutting data for it"), "{out}");
-    // The name-list gaps, both directions.
     assert!(out.contains("'Unobtainium' is in its material list but the database has no entry"), "{out}");
-    assert!(out.contains("database material 'Birch' is in no material list"), "{out}");
-    assert!(out.contains("database material 'Plywood' is in no material list"), "{out}");
+    // A material without cutting data, or left out of Carvepath's list, is nothing to fix.
+    assert!(!out.contains("Birch") && !out.contains("Plywood"), "{out}");
     // What is right is not warned about: MDF is listed and backed; the empty row serves any job.
     assert!(!out.contains("'MDF' is in its material list but"), "{out}");
     assert!(!out.contains("names ''"), "{out}");

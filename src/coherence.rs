@@ -6,7 +6,7 @@
 //! a row whose material is empty — and refuses a job a tool holds no cutting data for. A folder
 //! the Vault is asked to keep coherent is a folder where those lookups find what they need.
 //!
-//! The report answers four questions about a folder (every tool database in it against its
+//! The report answers three questions about a folder (every tool database in it against its
 //! `materials.json`):
 //!
 //! - how many tools and cutting rows each material serves — a row serves a material it is named
@@ -14,11 +14,12 @@
 //!   host's lookup reaches the lender's rows through `cuts_like`;
 //! - cutting rows whose material is no database material's name and no lender's — no job picking
 //!   a database material will ever find them;
-//! - database materials no tool holds cutting data for — an export of a job cutting with one is
-//!   refused, for every tool;
-//! - each tool database's top-level `materials` name list against the database's entries — names
-//!   in one and not the other. A list name with no entry is a material Carvepath offers that
-//!   nothing backs; an entry no list holds is one Carvepath won't offer.
+//! - names in a tool database's top-level `materials` list with no entry in the database: a material
+//!   Carvepath offers that nothing backs.
+//!
+//! A material no tool holds cutting data for is no disagreement between the files, only one that
+//! isn't cut yet: its usage says 0, and the lists show that beside it. Nor is a material the
+//! top-level list leaves out, since only Carvepath reads that list. A fresh starter set has both.
 //!
 //! A row whose material is empty is left alone: it serves any job.
 
@@ -56,21 +57,15 @@ pub struct ListGap {
     pub db: String,
     /// List names the database holds no entry for — Carvepath offers them, nothing backs them.
     pub unknown: Vec<String>,
-    /// Entry names no list holds — Carvepath won't offer them.
-    pub unlisted: Vec<String>,
 }
 
-/// A folder's coherence: usage of every material, and the three gaps between the two files.
+/// A folder's coherence: usage of every material, and where the two files disagree.
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct Coherence {
     /// The tool databases the report considered.
     pub dbs: usize,
     pub usage: Vec<Usage>,
     pub orphans: Vec<OrphanRow>,
-    /// Materials no cutting row serves. Empty when the folder holds no tool database, or when
-    /// any tool holds a blank-material row — a blank row serves every job, and an empty folder
-    /// counts nothing.
-    pub unused: Vec<String>,
     pub gaps: Vec<ListGap>,
 }
 
@@ -87,21 +82,12 @@ impl Coherence {
                 o.tool, o.db, o.material
             ));
         }
-        for name in &self.unused {
-            out.push(format!(
-                "{name}: no tool holds cutting data for it — the export refuses a job cutting \
-                 with it, for every tool"
-            ));
-        }
         for g in &self.gaps {
             for n in &g.unknown {
                 out.push(format!(
                     "{}: '{}' is in its material list but the database has no entry — Carvepath offers a material nothing backs",
                     g.db, n
                 ));
-            }
-            for n in &g.unlisted {
-                out.push(format!("{}: database material '{n}' is in no material list — Carvepath won't offer it", g.db));
             }
         }
         out
@@ -168,26 +154,16 @@ pub fn report(dbs: &[(&str, &Library)], db: &Materials) -> Coherence {
         }
     }
 
-    // A blank-material row serves every job in the host (cutting_for's last step), so with one
-    // in the folder no material is one the export would refuse; and with no tool database in
-    // the folder there is nothing to count against at all. Either way nothing is called unused
-    // — the CLI and the page say which of the two it was, from `dbs`.
-    let blank_row =
-        dbs.iter().any(|(_, lib)| lib.tools().any(|(_, t)| t.cutting.iter().any(|c| c.material.trim().is_empty() && c.material_id.is_none())));
-    let unused: Vec<String> =
-        if dbs.is_empty() || blank_row { Vec::new() } else { usage.iter().filter(|u| u.rows == 0).map(|u| u.name.clone()).collect() };
-
     // List gaps: each database's material names against the database's entries, by any name.
     let mut gaps = Vec::new();
     for (file, lib) in dbs {
         let unknown: Vec<String> = lib.materials.iter().filter(|n| !db.materials.iter().any(|m| m.is_named(n))).cloned().collect();
-        let unlisted: Vec<String> = db.materials.iter().filter(|m| !lib.materials.iter().any(|n| m.is_named(n))).map(|m| m.name.clone()).collect();
-        if !unknown.is_empty() || !unlisted.is_empty() {
-            gaps.push(ListGap { db: file.to_string(), unknown, unlisted });
+        if !unknown.is_empty() {
+            gaps.push(ListGap { db: file.to_string(), unknown });
         }
     }
 
-    Coherence { dbs: dbs.len(), usage, orphans, unused, gaps }
+    Coherence { dbs: dbs.len(), usage, orphans, gaps }
 }
 
 /// Every tool database of a folder — its non-hidden `*.json` files except the material database

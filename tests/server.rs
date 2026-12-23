@@ -938,17 +938,13 @@ fn the_coherence_report_over_http() {
     assert_eq!(orphans.len(), 1, "{rep}");
     assert_eq!(orphans[0]["material"], "Unobtainium");
     assert_eq!(orphans[0]["tool"], "bit");
-    // Nothing is unused: the tool holds a blank-material row, and a blank row serves every job
-    // in the host — no material in this folder is one the export would refuse. And the list gaps.
-    assert_eq!(rep["unused"], serde_json::json!([]), "{rep}");
     assert_eq!(rep["gaps"][0]["unknown"], serde_json::json!(["Unobtainium"]));
-    assert_eq!(rep["gaps"][0]["unlisted"], serde_json::json!(["Birch", "Plywood"]));
     // The warnings carry all of it, in the voice `check` speaks.
     let warnings = rep["warnings"].as_array().expect("warnings").iter().map(|w| w.as_str().expect("str").to_string()).collect::<Vec<_>>();
     assert!(warnings.iter().any(|w| w.contains("Unobtainium") && w.contains("no database material holds")), "{warnings:?}");
-    assert!(!warnings.iter().any(|w| w.contains("no tool holds cutting data")), "{warnings:?}");
     assert!(warnings.iter().any(|w| w.contains("'Unobtainium' is in its material list")), "{warnings:?}");
-    assert!(warnings.iter().any(|w| w.contains("'Birch' is in no material list")), "{warnings:?}");
+    // A material without cutting data, or left out of Carvepath's list, is nothing to fix.
+    assert!(!warnings.iter().any(|w| w.contains("Birch") || w.contains("Plywood")), "{warnings:?}");
 
     let _ = std::fs::remove_dir_all(&dir);
 }
@@ -1055,12 +1051,11 @@ fn a_delete_a_broken_database_would_stop_half_way_is_refused_with_nothing_change
 }
 
 #[test]
-fn the_report_says_nothing_is_unused_when_the_folder_holds_no_tool_databases() {
+fn the_report_warns_of_nothing_when_the_folder_holds_no_tool_databases() {
     let dir = temp_dir("matsrv-nodbs");
     // A folder with materials.json and no tool database beside it — SolidCraft keeps its
-    // materials.json beside the tool-libraries folder, not inside it. Every material would
-    // count as unused with nothing to count against; instead nothing is, and the warnings
-    // carry no "no tool holds cutting data" line either.
+    // materials.json beside the tool-libraries folder, not inside it. With nothing
+    // to count the materials against, there is nothing to warn about.
     let mats = serde_json::json!({
         "version": 1,
         "materials": [
@@ -1073,9 +1068,7 @@ fn the_report_says_nothing_is_unused_when_the_folder_holds_no_tool_databases() {
 
     let rep = get_json(port, "/api/coherence");
     assert_eq!(rep["dbs"], 0, "{rep}");
-    assert_eq!(rep["unused"], serde_json::json!([]), "{rep}");
-    let warnings = rep["warnings"].as_array().expect("warnings");
-    assert!(!warnings.iter().any(|w| w.as_str().expect("str").contains("no tool holds cutting data")), "{warnings:?}");
+    assert_eq!(rep["warnings"], serde_json::json!([]), "{rep}");
 
     let _ = std::fs::remove_dir_all(&dir);
 }

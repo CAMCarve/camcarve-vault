@@ -176,9 +176,9 @@ databases:
   `materials.json`, and says what the tool databases still hold.
 - `camcarve-vault check` reads the folder's material database when there is one and reports where the two
   kinds of file disagree: cutting rows no database material — nor any material it cuts like —
-  answers (SolidCraft refuses the export for a tool whose only rows are like these), materials no
-  tool holds cutting data for, and each database's top-level `materials` name list against the
-  database's entries, in both directions.
+  answers (SolidCraft refuses the export for a tool whose only rows are like these), and
+  names in a tool database's top-level `materials` list that the material database lacks. A material
+  no tool has cutting data for is not a warning; `material list` and the Materials section show it.
 
 ## Machines
 

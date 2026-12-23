@@ -11,6 +11,7 @@
 //! `&mut Materials`: every one leaves the database in a state `Materials::check` accepts.
 
 use crate::db::{Cutting, Extra, Geometry, Group, LibTool, Library, Number, ToolKind, Units, VERSION};
+use crate::ids::new_id;
 use crate::machines::{Dialect, Machine, Machines, ProgramUnits, SpindleStart, ToolChange};
 use crate::materials::{folded, LaserUse, Material, MaterialCategory, Materials};
 
@@ -287,7 +288,7 @@ pub fn add(lib: &mut Library, s: &ToolSpec) -> Result<String, String> {
     check_numbers(&[], &s.numbers)?;
     check_new_numbers(lib, None, &[], &s.numbers)?;
     let mut t = LibTool {
-        id: lib.fresh_id(name),
+        id: new_id()?,
         name: name.to_string(),
         notes: s.notes.clone().unwrap_or_default(),
         geometry: g,
@@ -422,7 +423,7 @@ pub fn copy(lib: &mut Library, key: &str, machine: &str, as_name: Option<&str>, 
     }
     t.numbers = numbers;
     t.name = name;
-    t.id = lib.fresh_id(&t.name);
+    t.id = new_id()?;
     note_names(lib, &t);
     lib.group_mut(&group).tools.push(t.clone());
     lib.check()?;
@@ -522,7 +523,7 @@ pub fn import(lib: &mut Library, other: &Library, group_pref: Option<&str>) -> R
     for (group, t) in other.tools() {
         let mut t = t.clone();
         if t.id.trim().is_empty() || lib.tools().any(|(_, o)| o.id == t.id) {
-            t.id = lib.fresh_id(&t.name);
+            t.id = new_id()?;
             report.renamed += 1;
         }
         if name_taken(lib, &t.name, None) {
@@ -722,7 +723,7 @@ pub fn mat_add(db: &mut Materials, s: &MaterialSpec) -> Result<String, String> {
     if material_name_taken(db, name, None) {
         return Err(format!("a material named '{name}' is already in the database; edit it or give the new one another name"));
     }
-    let mut m = Material { id: db.fresh_id(name), name: name.to_string(), ..Material::default() };
+    let mut m = Material { id: new_id()?, name: name.to_string(), ..Material::default() };
     apply_material_spec(db, &mut m, s)?;
     db.materials.push(m.clone());
     db.check()?;
@@ -772,7 +773,7 @@ pub fn mat_copy(db: &mut Materials, key: &str, as_name: Option<&str>) -> Result<
         }
     };
     m.name = name;
-    m.id = db.fresh_id(&m.name);
+    m.id = new_id()?;
     m.other_names = Vec::new();
     db.materials.push(m.clone());
     db.check()?;
@@ -905,7 +906,7 @@ fn no_machine(key: &str) -> String {
 pub fn machine_add(db: &mut Machines, s: &MachineSpec) -> Result<String, String> {
     let name = s.name.as_deref().map(str::trim).filter(|n| !n.is_empty()).ok_or("a machine needs a name; pass --name")?;
     machine_name_free(db, name, None)?;
-    let mut m = Machine { id: db.new_id()?, name: name.to_string(), ..Machine::default() };
+    let mut m = Machine { id: new_id()?, name: name.to_string(), ..Machine::default() };
     apply_machine_spec(&mut m, s);
     let id = m.id.clone();
     let mut next = db.clone();
@@ -948,7 +949,7 @@ pub fn machine_copy(db: &mut Machines, key: &str, as_name: Option<&str>) -> Resu
             std::iter::once(base.clone()).chain((2..).map(|k| format!("{base} {k}"))).find(free).unwrap_or(base)
         }
     };
-    m.id = db.new_id()?;
+    m.id = new_id()?;
     let id = m.id.clone();
     let mut next = db.clone();
     next.machines.insert(at + 1, m);

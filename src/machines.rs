@@ -256,18 +256,6 @@ impl Machines {
         self.position(key).and_then(|i| self.machines.get(i))
     }
 
-    /// A new hidden id: a random GUID, never made from the name. Two programs can't then give two
-    /// machines one id, and a machine made again under a deleted one's name doesn't take over its
-    /// cutting data.
-    pub fn new_id(&self) -> Result<String, String> {
-        loop {
-            let id = random_id()?;
-            if !self.machines.iter().any(|m| m.id == id) {
-                return Ok(id);
-            }
-        }
-    }
-
     /// Add the starter machines the library lacks, leaving every machine it has as it is. A
     /// starter whose id is here stays as it is here; one whose name another machine holds is left
     /// out. Returns the names added, and for each left out its name and the machine in its place.
@@ -383,18 +371,4 @@ fn check_settings(m: &Machine) -> Result<(), String> {
 /// The machines a new library is made with: SolidCraft's own, a router and a laser.
 pub fn starter_machines() -> Machines {
     Machines::parse(crate::starter::MACHINES).expect("the built-in starter machines read")
-}
-
-/// The digits an id is written in, 5 bits each, as SolidCraft writes its own.
-const ID_DIGITS: &[u8; 32] = b"0123456789abcdefghjkmnpqrstvwxyz";
-
-/// A version 4 UUID from the operating system's random source, in SolidCraft's spelling: 26
-/// base-32 digits.
-fn random_id() -> Result<String, String> {
-    let mut bytes = [0u8; 16];
-    getrandom::fill(&mut bytes).map_err(|e| format!("no random source for a new id: {e}"))?;
-    let bits = u128::from_be_bytes(bytes);
-    let bits = (bits & !(0xf << 76)) | (0x4 << 76);
-    let bits = (bits & !(0x3 << 62)) | (0x2 << 62);
-    Ok((0..26).rev().map(|i| char::from(ID_DIGITS[(bits >> (5 * i)) as usize & 31])).collect())
 }

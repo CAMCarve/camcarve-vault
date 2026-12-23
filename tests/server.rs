@@ -97,14 +97,19 @@ fn the_whole_ui_flow_over_http() {
     );
     assert_eq!(status, 200, "{body}");
     let added: serde_json::Value = serde_json::from_str(&body).expect("json");
-    assert_eq!(added["id"], "6-mm-upcut");
+    let id = added["id"].as_str().expect("id").to_string();
+    assert!(camcarve_vault::ids::is_guid(&id), "{id}");
     let lib = get_json(port, "/api/db/shop");
     assert_eq!(lib["groups"][0]["tools"].as_array().expect("tools").len(), 4);
 
     // Edit: rename, move to a new group, change the diameter. Numbers are not given, so the
     // auto-assigned one survives (merge semantics — only `replace_numbers` swaps the whole set).
-    let (status, body) =
-        req(port, "PUT", "/api/db/shop/tool", Some(r#"{"id":"6-mm-upcut","spec":{"name":"6 mm upcut 2FL","group":"My mills","diameter":6.0}}"#));
+    let (status, body) = req(
+        port,
+        "PUT",
+        "/api/db/shop/tool",
+        Some(&format!(r#"{{"id":"{id}","spec":{{"name":"6 mm upcut 2FL","group":"My mills","diameter":6.0}}}}"#)),
+    );
     assert_eq!(status, 200, "{body}");
     let lib = get_json(port, "/api/db/shop");
     let all: Vec<String> = lib["groups"]
@@ -116,14 +121,14 @@ fn the_whole_ui_flow_over_http() {
         .collect();
     assert!(all.contains(&"6 mm upcut 2FL".to_string()));
     let my_mills = lib["groups"].as_array().expect("groups").iter().find(|g| g["name"] == "My mills").expect("new group");
-    assert_eq!(my_mills["tools"].as_array().expect("tools")[0]["id"], "6-mm-upcut");
+    assert_eq!(my_mills["tools"].as_array().expect("tools")[0]["id"], id.as_str());
 
     // A refused edit (zero diameter) leaves the file untouched.
-    let (status, body) = req(port, "PUT", "/api/db/shop/tool", Some(r#"{"id":"6-mm-upcut","spec":{"diameter":0}}"#));
+    let (status, body) = req(port, "PUT", "/api/db/shop/tool", Some(&format!(r#"{{"id":"{id}","spec":{{"diameter":0}}}}"#)));
     assert_eq!(status, 400);
     assert!(body.contains("diameter"), "{body}");
     let lib = get_json(port, "/api/db/shop");
-    let t = find_tool(&lib, "6-mm-upcut");
+    let t = find_tool(&lib, &id);
     assert_eq!(t["geometry"]["diameter"], 6.0, "the refused edit changed nothing");
 
     // 41, once above the old Carvepath cap, is a number the tool may newly take, and so is the
@@ -132,33 +137,35 @@ fn the_whole_ui_flow_over_http() {
         port,
         "PUT",
         "/api/db/shop/tool",
-        Some(r#"{"id":"6-mm-upcut","spec":{"numbers":[{"machine":"Generic GRBL router","number":9999}],"replace_numbers":true}}"#),
+        Some(&format!(r#"{{"id":"{id}","spec":{{"numbers":[{{"machine":"Generic GRBL router","number":9999}}],"replace_numbers":true}}}}"#)),
     );
     assert_eq!(status, 200, "{body}");
     let (status, body) = req(
         port,
         "PUT",
         "/api/db/shop/tool",
-        Some(r#"{"id":"6-mm-upcut","spec":{"numbers":[{"machine":"Generic GRBL router","number":10000}],"replace_numbers":true}}"#),
+        Some(&format!(r#"{{"id":"{id}","spec":{{"numbers":[{{"machine":"Generic GRBL router","number":10000}}],"replace_numbers":true}}}}"#)),
     );
     assert_eq!(status, 400);
     assert!(body.contains("1 to 9999"), "{body}");
     let lib = get_json(port, "/api/db/shop");
-    let t = find_tool(&lib, "6-mm-upcut");
+    let t = find_tool(&lib, &id);
     assert_eq!(t["numbers"].as_array().expect("numbers").len(), 1, "the refused edit changed nothing");
 
     // Duplicate into the tool's group, then delete the copy.
-    let (status, body) = req(port, "POST", "/api/db/shop/duplicate", Some(r#"{"id":"6-mm-upcut","name":"6 mm upcut spare","group":"My mills"}"#));
+    let (status, body) =
+        req(port, "POST", "/api/db/shop/duplicate", Some(&format!(r#"{{"id":"{id}","name":"6 mm upcut spare","group":"My mills"}}"#)));
     assert_eq!(status, 200, "{body}");
     let dup: serde_json::Value = serde_json::from_str(&body).expect("json");
-    assert_eq!(dup["id"], "6-mm-upcut-spare");
+    let spare = dup["id"].as_str().expect("id").to_string();
+    assert!(camcarve_vault::ids::is_guid(&spare) && spare != id, "{spare}");
     let lib = get_json(port, "/api/db/shop");
     let my_mills = lib["groups"].as_array().expect("groups").iter().find(|g| g["name"] == "My mills").expect("group");
-    assert!(my_mills["tools"].as_array().expect("tools").iter().any(|t| t["id"] == "6-mm-upcut-spare"), "the copy stays in the tool's group");
-    let (status, _) = req(port, "POST", "/api/db/shop/delete", Some(r#"{"id":"6-mm-upcut-spare"}"#));
+    assert!(my_mills["tools"].as_array().expect("tools").iter().any(|t| t["id"] == spare.as_str()), "the copy stays in the tool's group");
+    let (status, _) = req(port, "POST", "/api/db/shop/delete", Some(&format!(r#"{{"id":"{spare}"}}"#)));
     assert_eq!(status, 200);
     let lib = get_json(port, "/api/db/shop");
-    assert!(find_tool(&lib, "6-mm-upcut-spare").is_null());
+    assert!(find_tool(&lib, &spare).is_null());
 
     // Group manager: an empty group can be added, a duplicate (in any case) refused, and the
     // empty group removed again.
@@ -182,7 +189,7 @@ fn the_whole_ui_flow_over_http() {
     let groups = lib["groups"].as_array().expect("groups");
     assert!(!groups.iter().any(|g| g["name"] == "My mills"));
     let ungrouped = groups.iter().find(|g| g["name"] == "Ungrouped").expect("Ungrouped");
-    assert!(ungrouped["tools"].as_array().expect("tools").iter().any(|t| t["id"] == "6-mm-upcut"), "the moved tool is safe in Ungrouped");
+    assert!(ungrouped["tools"].as_array().expect("tools").iter().any(|t| t["id"] == id.as_str()), "the moved tool is safe in Ungrouped");
 
     // Material manager: add one, refuse a duplicate, and remove one in use, which takes its
     // cutting data with it but leaves the tools.
@@ -199,12 +206,12 @@ fn the_whole_ui_flow_over_http() {
     assert!(removed["rows"].as_u64().expect("rows") > 0, "{body}");
     let lib = get_json(port, "/api/db/shop");
     assert!(!lib["materials"].as_array().expect("materials").iter().any(|m| m == "MDF"));
-    assert_eq!(find_tool(&lib, "6-mm-upcut")["cutting"].as_array().expect("cutting").len(), 0);
+    assert_eq!(find_tool(&lib, &id)["cutting"].as_array().expect("cutting").len(), 0);
     let (status, _) = req(port, "POST", "/api/db/shop/material/delete", Some(r#"{"name":"MDF"}"#));
     assert_eq!(status, 400, "already gone");
 
     // Delete the tool and the database itself.
-    let (status, _) = req(port, "POST", "/api/db/shop/delete", Some(r#"{"id":"6-mm-upcut"}"#));
+    let (status, _) = req(port, "POST", "/api/db/shop/delete", Some(&format!(r#"{{"id":"{id}"}}"#)));
     assert_eq!(status, 200);
     let (status, _) = req(port, "DELETE", "/api/db/shop", None);
     assert_eq!(status, 200);
@@ -371,13 +378,14 @@ fn the_pencil_rename_flow() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
-fn find_tool(lib: &serde_json::Value, id: &str) -> serde_json::Value {
+/// A tool by its id or its name.
+fn find_tool(lib: &serde_json::Value, key: &str) -> serde_json::Value {
     lib["groups"]
         .as_array()
         .expect("groups")
         .iter()
         .flat_map(|g| g["tools"].as_array().expect("tools").iter())
-        .find(|t| t["id"] == id)
+        .find(|t| t["id"] == key || t["name"] == key)
         .cloned()
         .unwrap_or(serde_json::Value::Null)
 }
@@ -595,7 +603,7 @@ fn a_lasers_cutting_data_can_be_added_and_edited_over_http() {
     // A row with rpm and plunge at 0 — which Carvepath's laser branch accepts — is accepted
     // too, where the router strictness would have refused it.
     let zeroed = serde_json::json!({
-        "id": "10-w-laser",
+        "id": "10 W laser",
         "spec": { "cutting": [{ "material": "MDF", "machine": "My laser", "pass_depth": 0.0, "stepover": 0.4,
                                 "rpm": 0.0, "feed": 240.0, "plunge_feed": 0.0,
                                 "power_pct": 80.0, "passes": 3, "air_assist": false }], "replace_cutting": true },
@@ -603,7 +611,7 @@ fn a_lasers_cutting_data_can_be_added_and_edited_over_http() {
     let (status, body) = req(port, "PUT", "/api/db/shop/tool", Some(&zeroed.to_string()));
     assert_eq!(status, 200, "{body}");
     let lib = get_json(port, "/api/db/shop");
-    let t = find_tool(&lib, "10-w-laser");
+    let t = find_tool(&lib, "10 W laser");
     assert_eq!(t["cutting"][0]["power_pct"], 80.0);
     assert_eq!(t["cutting"][0]["passes"], 3);
     assert!(t["cutting"][0].get("air_assist").is_none(), "air assist off is omitted on save");
@@ -612,19 +620,19 @@ fn a_lasers_cutting_data_can_be_added_and_edited_over_http() {
     // full power, one pass. A row without its speed is still refused, and the file is
     // untouched by a refusal.
     let defaulting = serde_json::json!({
-        "id": "10-w-laser",
+        "id": "10 W laser",
         "spec": { "cutting": [{ "material": "MDF", "machine": "My laser", "pass_depth": 1.5, "stepover": 0.4,
                                 "rpm": 18000.0, "feed": 300.0, "plunge_feed": 300.0 }], "replace_cutting": true },
     });
     let (status, body) = req(port, "PUT", "/api/db/shop/tool", Some(&defaulting.to_string()));
     assert_eq!(status, 200, "{body}");
     let lib = get_json(port, "/api/db/shop");
-    let t = find_tool(&lib, "10-w-laser");
+    let t = find_tool(&lib, "10 W laser");
     assert_eq!(t["cutting"][0]["power_pct"], 100.0, "an empty power takes the host's 100%");
     assert_eq!(t["cutting"][0]["passes"], 1, "and empty passes the host's 1");
 
     let speedless = serde_json::json!({
-        "id": "10-w-laser",
+        "id": "10 W laser",
         "spec": { "cutting": [{ "material": "MDF", "machine": "My laser", "pass_depth": 1.5, "stepover": 0.4,
                                 "rpm": 18000.0, "feed": 0.0, "plunge_feed": 300.0,
                                 "power_pct": 100.0, "passes": 2, "air_assist": false }], "replace_cutting": true },
@@ -633,7 +641,7 @@ fn a_lasers_cutting_data_can_be_added_and_edited_over_http() {
     assert_eq!(status, 400, "{body}");
     assert!(body.contains("a laser needs a speed above 0"), "{body}");
     let lib = get_json(port, "/api/db/shop");
-    assert_eq!(find_tool(&lib, "10-w-laser")["cutting"][0]["power_pct"], 100.0, "the refused edit changed nothing");
+    assert_eq!(find_tool(&lib, "10 W laser")["cutting"][0]["power_pct"], 100.0, "the refused edit changed nothing");
 
     let _ = std::fs::remove_dir_all(&dir);
 }
@@ -702,8 +710,8 @@ fn a_lasers_power_and_passes_given_as_zero_are_refused_over_http() {
 
     // Neither refusal added anything.
     let lib = get_json(port, "/api/db/shop");
-    assert!(find_tool(&lib, "zero-power").is_null(), "{lib}");
-    assert!(find_tool(&lib, "zero-passes").is_null(), "{lib}");
+    assert!(find_tool(&lib, "zero power").is_null(), "{lib}");
+    assert!(find_tool(&lib, "zero passes").is_null(), "{lib}");
 
     // Over an edit too — and the kind is the tool's when the spec does not give one: the row
     // saved back with a power the user typed as 0 is refused, and the file keeps its figures.

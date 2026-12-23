@@ -32,7 +32,7 @@ wasmtime run --dir . dist/camcarve-vault.wasm init shop.json
 
 (`--dir .` preopens the working directory; that is the sandbox's rule, not this tool's.)
 
-Three dependencies: `serde`, `serde_json`, and `getrandom` for new machine ids.
+Three dependencies: `serde`, `serde_json`, and `getrandom` for new ids.
 
 ## Web UI
 

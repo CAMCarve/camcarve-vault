@@ -685,7 +685,7 @@ fn cmd_add(cli: &Cli) -> Result<ExitCode, String> {
     reject_laser_fields(s.kind.unwrap_or(ToolKind::EndMill), &s.cutting)?;
     let id = ops::add(&mut lib, &s)?;
     save(&path, &lib)?;
-    println!("added {id}");
+    println!("added {} ({id})", lib.find(&id, "").map_or("", |t| t.name.as_str()));
     Ok(ExitCode::SUCCESS)
 }
 
@@ -727,7 +727,7 @@ fn cmd_copy(cli: &Cli) -> Result<ExitCode, String> {
     let id = resolve_id(&lib, cli, key)?;
     let new_id = ops::copy(&mut lib, &id, "", cli.get("as"), cli.get("group"))?;
     save(&path, &lib)?;
-    println!("copied {key} as {new_id}");
+    println!("copied {key} as {} ({new_id})", lib.find(&new_id, "").map_or("", |t| t.name.as_str()));
     Ok(ExitCode::SUCCESS)
 }
 
@@ -1002,7 +1002,7 @@ fn cmd_material_add(cli: &Cli) -> Result<ExitCode, String> {
     if made {
         println!("made {} with the {} starter materials", path.display(), db.materials.len() - 1);
     }
-    println!("added {id}");
+    println!("added {} ({id})", db.find(&id).map_or("", |m| m.name.as_str()));
     Ok(ExitCode::SUCCESS)
 }
 
@@ -1023,7 +1023,7 @@ fn cmd_material_copy(cli: &Cli) -> Result<ExitCode, String> {
     let key = cli.positionals.first().ok_or("which material? give its id, name, or another name")?;
     let new_id = ops::mat_copy(&mut db, key, cli.get("as"))?;
     camcarve_vault::store::save_materials(&path, &db)?;
-    println!("copied {key} as {new_id}");
+    println!("copied {key} as {} ({new_id})", db.find(&new_id).map_or("", |m| m.name.as_str()));
     Ok(ExitCode::SUCCESS)
 }
 

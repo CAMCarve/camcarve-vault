@@ -149,18 +149,6 @@ impl Materials {
             .or_else(|| self.materials.iter().find(|m| m.is_named(key)))
     }
 
-    /// An id no material has, from a name: "baltic-birch-plywood", then "-2", ...
-    pub fn fresh_id(&self, name: &str) -> String {
-        let ids: BTreeSet<&str> = self.materials.iter().map(|m| m.id.as_str()).collect();
-        let base: String = name.to_ascii_lowercase().chars().map(|c| if c.is_ascii_alphanumeric() { c } else { '-' }).collect();
-        let base = base.split('-').filter(|s| !s.is_empty()).collect::<Vec<_>>().join("-");
-        let base = if base.is_empty() { "material".to_string() } else { base };
-        if !ids.contains(base.as_str()) {
-            return base;
-        }
-        (2..).map(|k| format!("{base}-{k}")).find(|id| !ids.contains(id.as_str())).unwrap_or(base)
-    }
-
     /// Take out the material `id`. The materials that cut like it no longer name one: their names.
     pub fn remove(&mut self, id: &str) -> Vec<String> {
         self.materials.retain(|m| m.id != id);

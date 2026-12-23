@@ -52,11 +52,15 @@ fn a_material_is_found_by_any_of_its_names_in_any_case() {
 }
 
 #[test]
-fn fresh_ids_follow_the_same_scheme_the_tools_use() {
-    let db = starter_materials();
-    assert_eq!(db.fresh_id("PVC foam board"), "pvc-foam-board-2", "the starter already holds the bare id");
-    assert_eq!(db.fresh_id("Sintra XL"), "sintra-xl");
-    assert_eq!(db.fresh_id("  "), "material", "a name with no letters falls back to 'material'");
+fn a_new_materials_id_is_a_guid_whatever_its_name() {
+    let mut db = starter_materials();
+    let spec = camcarve_vault::ops::MaterialSpec { name: Some("Walnut slab".into()), ..Default::default() };
+    let first = camcarve_vault::ops::mat_add(&mut db, &spec).expect("add");
+    let copy = camcarve_vault::ops::mat_copy(&mut db, &first, None).expect("copy");
+    camcarve_vault::ops::mat_delete(&mut db, &first).expect("delete");
+    let again = camcarve_vault::ops::mat_add(&mut db, &spec).expect("add again");
+    assert!(first != again && first != copy);
+    assert!([&first, &copy, &again].iter().all(|id| camcarve_vault::ids::is_guid(id)));
 }
 
 #[test]

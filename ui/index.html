@@ -942,7 +942,7 @@ async function save() {
       const r = await change("POST", "/add", spec);
       mode = "view"; dirty = false;
       await reload(r.id);
-      toast(`Added ${r.id}`);
+      toast(`Added ${spec.name}`);
     } else {
       await change("PUT", "/tool", { id: selected, spec });
       dirty = false;
@@ -975,7 +975,7 @@ async function duplicateTool() {
     const r = await change("POST", "/duplicate", { id: selected, name: name.trim() || undefined, group: groupOfTool(selected) });
     dirty = false; mode = "view";
     await reload(r.id);
-    toast(`Copied as ${r.id}`);
+    toast(`Copied as ${toolById(r.id)?.name}`);
   } catch (e) { if (!(await onConflict(e))) toast(String(e.message || e), true); }
 }
 

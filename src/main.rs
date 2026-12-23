@@ -346,9 +346,10 @@ fn load(path: &Path) -> Result<Library, String> {
     }
 }
 
-/// Check, then write atomically (see `tooldb::store`).
+/// Check, link to the folder's materials and machines, then write atomically (see
+/// `tooldb::store::save_edited`).
 fn save(path: &Path, lib: &Library) -> Result<(), String> {
-    tooldb::store::save(path, lib)
+    tooldb::store::save_edited(path, lib).map(|_| ())
 }
 
 // ---------------------------------------------------------------- commands ----
@@ -380,7 +381,8 @@ fn cmd_init(cli: &Cli) -> Result<ExitCode, String> {
         return Err(format!("{} already exists; pass --force to replace it", path.display()));
     }
     let lib = if cli.has("empty") { Library::default() } else { tooldb::starter::starter() };
-    save(&path, &lib)?;
+    // A new database is the starter set as Carvepath writes it: nothing linked.
+    tooldb::store::save(&path, &lib)?;
     println!("{} — {} tools in {} groups", path.display(), lib.tool_count(), lib.groups.len());
     Ok(ExitCode::SUCCESS)
 }
@@ -944,7 +946,7 @@ fn cmd_material_delete(cli: &Cli) -> Result<ExitCode, String> {
     let mut db = load_materials(&path)?;
     let key = cli.positionals.first().ok_or("which material? give its id, name, or another name")?;
     // Its names before it goes, to say what the folder's tool databases still hold.
-    let names: Vec<String> = db.find(key).map(|m| m.names().map(str::to_string).collect()).unwrap_or_default();
+    let (id, names): (String, Vec<String>) = db.find(key).map(|m| (m.id.clone(), m.names().map(str::to_string).collect())).unwrap_or_default();
     let unlinked = ops::mat_delete(&mut db, key)?;
     tooldb::store::save_materials(&path, &db)?;
     println!("deleted {key}");
@@ -953,7 +955,7 @@ fn cmd_material_delete(cli: &Cli) -> Result<ExitCode, String> {
     }
     let (libs, _) = folder_libs(&path);
     let pairs: Vec<(&str, &tooldb::db::Library)> = libs.iter().map(|(n, l)| (n.as_str(), l)).collect();
-    let left = tooldb::coherence::rows_naming(&pairs, &names);
+    let left = tooldb::coherence::rows_naming(&pairs, &id, &names);
     let rows: usize = left.iter().map(|(_, n)| n).sum();
     if rows > 0 {
         let files: Vec<String> = left.iter().map(|(f, n)| format!("{f} ({n})")).collect();

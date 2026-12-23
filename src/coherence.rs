@@ -121,8 +121,15 @@ fn serving_names<'a>(db: &'a Materials, m: &'a Material) -> Vec<&'a str> {
 /// Whether a cutting row's material serves `m`: one of its names, or one of the material it cuts
 /// like's — compared as the host compares them, trimmed and lowercased on both sides. An empty
 /// material serves every material and is left out.
-fn serves_row(db: &Materials, m: &Material, row_material: &str) -> bool {
-    let r = folded(row_material);
+///
+/// A row linked by id (SolidCraft writes `material_id`) serves the material with that id and the
+/// materials that cut like it, whatever its name says; an id the database doesn't hold falls back
+/// to the name.
+fn serves_row(db: &Materials, m: &Material, row: &crate::db::Cutting) -> bool {
+    if let Some(id) = row.material_id.as_deref().filter(|id| db.materials.iter().any(|x| x.id == *id)) {
+        return m.id == id || m.cuts_like.as_deref() == Some(id);
+    }
+    let r = folded(&row.material);
     !r.is_empty() && serving_names(db, m).iter().any(|n| folded(n) == r)
 }
 
@@ -137,9 +144,9 @@ pub fn report(dbs: &[(&str, &Library)], db: &Materials) -> Coherence {
         let mut tools = 0usize;
         let mut rows = 0usize;
         for (_, lib) in dbs {
-            let row_count = lib.tools().map(|(_, t)| t.cutting.iter().filter(|c| serves_row(db, m, &c.material)).count()).sum::<usize>();
+            let row_count = lib.tools().map(|(_, t)| t.cutting.iter().filter(|c| serves_row(db, m, c)).count()).sum::<usize>();
             if row_count > 0 {
-                tools += lib.tools().filter(|(_, t)| t.cutting.iter().any(|c| serves_row(db, m, &c.material))).count();
+                tools += lib.tools().filter(|(_, t)| t.cutting.iter().any(|c| serves_row(db, m, c))).count();
             }
             rows += row_count;
         }
@@ -151,11 +158,10 @@ pub fn report(dbs: &[(&str, &Library)], db: &Materials) -> Coherence {
     for (file, lib) in dbs {
         for (_, t) in lib.tools() {
             for c in &t.cutting {
-                let r = c.material.trim();
-                if r.is_empty() {
+                if c.material.trim().is_empty() && c.material_id.is_none() {
                     continue;
                 }
-                if !db.materials.iter().any(|m| serves_row(db, m, r)) {
+                if !db.materials.iter().any(|m| serves_row(db, m, c)) {
                     orphans.push(OrphanRow { db: file.to_string(), tool: t.name.clone(), material: c.material.clone() });
                 }
             }
@@ -166,7 +172,8 @@ pub fn report(dbs: &[(&str, &Library)], db: &Materials) -> Coherence {
     // in the folder no material is one the export would refuse; and with no tool database in
     // the folder there is nothing to count against at all. Either way nothing is called unused
     // — the CLI and the page say which of the two it was, from `dbs`.
-    let blank_row = dbs.iter().any(|(_, lib)| lib.tools().any(|(_, t)| t.cutting.iter().any(|c| c.material.trim().is_empty())));
+    let blank_row =
+        dbs.iter().any(|(_, lib)| lib.tools().any(|(_, t)| t.cutting.iter().any(|c| c.material.trim().is_empty() && c.material_id.is_none())));
     let unused: Vec<String> =
         if dbs.is_empty() || blank_row { Vec::new() } else { usage.iter().filter(|u| u.rows == 0).map(|u| u.name.clone()).collect() };
 
@@ -212,14 +219,13 @@ pub fn scan_folder(dir: &Path, materials_file: &str) -> (Vec<(String, Library)>,
     (libs, notes)
 }
 
-/// Cutting rows across the libraries that name any of `names` — compared as the host compares
-/// them, trimmed and lowercased on both sides — per database file name: what a deleted material
-/// still leaves behind in the folder's tool databases.
-pub fn rows_naming(libs: &[(&str, &Library)], names: &[String]) -> Vec<(String, usize)> {
-    let wanted: Vec<String> = names.iter().map(|n| folded(n)).collect();
+/// Cutting rows across the libraries of the material `id` — linked by its id, or, without one,
+/// naming any of `names` as the host compares them, trimmed and lowercased on both sides — per
+/// database file name: what a deleted material still leaves behind in the folder's tool databases.
+pub fn rows_naming(libs: &[(&str, &Library)], id: &str, names: &[String]) -> Vec<(String, usize)> {
     libs.iter()
         .map(|(file, lib)| {
-            let n = lib.tools().map(|(_, t)| t.cutting.iter().filter(|c| wanted.iter().any(|m| folded(&c.material) == *m)).count()).sum();
+            let n = lib.tools().map(|(_, t)| t.cutting.iter().filter(|c| crate::links::row_is(c, id, names)).count()).sum();
             (file.to_string(), n)
         })
         .filter(|(_, n)| *n > 0)

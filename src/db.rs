@@ -119,8 +119,17 @@ impl Units {
 #[derive(Debug, Clone, PartialEq, Deserialize, Serialize)]
 #[serde(default)]
 pub struct Cutting {
+    /// The material's name: the label Carvepath reads.
     pub material: String,
+    /// The material's hidden id in the material database (SolidCraft writes it): when set, the
+    /// row is that material's whatever it is named now; a row without one goes by its name.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub material_id: Option<String>,
+    /// The machine's name: the label Carvepath reads.
     pub machine: String,
+    /// The machine's hidden id in SolidCraft's machine library, as `material_id`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub machine_id: Option<String>,
     /// Deepest cut per pass, mm.
     pub pass_depth: f64,
     /// Stepover, a fraction of the diameter; a tapered ball nose's, of its ball tip's diameter
@@ -180,7 +189,9 @@ impl Default for Cutting {
     fn default() -> Self {
         Cutting {
             material: String::new(),
+            material_id: None,
             machine: String::new(),
+            machine_id: None,
             pass_depth: 1.5,
             stepover: 0.4,
             rpm: 18000.0,
@@ -198,6 +209,9 @@ impl Default for Cutting {
 #[derive(Debug, Clone, PartialEq, Eq, Default, Deserialize, Serialize)]
 pub struct Number {
     pub machine: String,
+    /// The machine's hidden id, as [`Cutting::machine_id`].
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub machine_id: Option<String>,
     pub number: u32,
     /// Fields this version of tooldb doesn't know (written by a newer Carvepath), kept as they
     /// were so a save here never drops them.
@@ -207,7 +221,7 @@ pub struct Number {
 
 impl Number {
     pub fn new(machine: impl Into<String>, number: u32) -> Number {
-        Number { machine: machine.into(), number, extra: Extra::new() }
+        Number { machine: machine.into(), machine_id: None, number, extra: Extra::new() }
     }
 }
 

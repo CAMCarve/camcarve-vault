@@ -170,3 +170,132 @@ fn optional_fields_are_omitted_when_empty() {
     assert!(text.contains("\"laser\": \"unknown\""), "{text}");
     assert_eq!(Materials::parse(&text).expect("parse"), db);
 }
+
+// ------------------------------------------------- links by id (#17) ----
+
+/// A tool database with one tool whose rows are given as JSON.
+fn lib_with_rows(rows: &str, numbers: &str, materials: &str) -> tooldb::db::Library {
+    let text = format!(
+        r#"{{"version": 1, "materials": [{materials}], "machines": ["Shop router"], "groups": [{{"name": "G", "tools": [
+            {{"id": "t1", "name": "6 mm", "geometry": {{"kind": "end_mill", "diameter": 6.0, "flutes": 2}},
+              "cutting": [{rows}], "numbers": [{numbers}]}}]}}]}}"#
+    );
+    tooldb::db::Library::parse(&text).expect("a tool database")
+}
+
+fn mdf_board() -> Materials {
+    // The starter's MDF, renamed in SolidCraft: its id stays "mdf".
+    let mut db = starter_materials();
+    let mdf = db.materials.iter_mut().find(|m| m.id == "mdf").expect("the starter has MDF");
+    mdf.name = "MDF board".into();
+    db
+}
+
+const ROUTERS: &str = r#"{"version": 1, "machines": [{"id": "shop-router", "name": "Shop router"}, {"id": "cnc-2", "name": "Garage CNC"}]}"#;
+
+#[test]
+fn a_renamed_materials_rows_linked_by_id_still_count_for_it() {
+    let db = mdf_board();
+    let lib = lib_with_rows(r#"{"material": "MDF", "material_id": "mdf", "machine": "Shop router", "feed": 1000}"#, "", r#""MDF""#);
+    let report = tooldb::coherence::report(&[("shop.json", &lib)], &db);
+    let mdf = report.usage.iter().find(|u| u.id == "mdf").expect("MDF's usage");
+    assert_eq!((mdf.tools, mdf.rows), (1, 1), "the row is MDF board's by its id");
+    assert!(report.orphans.is_empty(), "not an orphan: {:?}", report.orphans);
+    // The same row without its id goes by its name, which no material has now.
+    let by_name = lib_with_rows(r#"{"material": "Old stock", "machine": "Shop router", "feed": 1000}"#, "", "");
+    assert_eq!(tooldb::coherence::report(&[("shop.json", &by_name)], &db).orphans.len(), 1);
+}
+
+#[test]
+fn deleting_a_material_takes_its_rows_linked_by_id_and_by_name() {
+    let mut lib = lib_with_rows(
+        r#"{"material": "MDF", "material_id": "mdf", "feed": 1000},
+           {"material": "mdf ", "feed": 1100},
+           {"material": "MDF", "material_id": "hdf", "feed": 1200},
+           {"material": "Oak", "feed": 900}"#,
+        "",
+        r#""MDF", "Oak""#,
+    );
+    let names = vec!["MDF board".to_string(), "MDF".to_string()];
+    let (gone, listed) = tooldb::ops::drop_material(&mut lib, "mdf", &names);
+    assert_eq!(gone, 2, "its id's row and the row by its name; a row linked to another material stays");
+    assert_eq!(listed, vec!["MDF".to_string()]);
+    let feeds: Vec<f64> = lib.tools().flat_map(|(_, t)| t.cutting.iter().map(|c| c.feed)).collect();
+    assert_eq!(feeds, vec![1200.0, 900.0]);
+}
+
+/// The review of #19: a row linked by id under a name from before a rename takes that name out
+/// of the list with it, unless a row that stays still uses the name.
+#[test]
+fn deleting_a_renamed_material_takes_its_old_listed_name_too() {
+    let mut lib = lib_with_rows(r#"{"material": "MDF", "material_id": "mdf", "feed": 1000}"#, "", r#""MDF", "Oak""#);
+    let (gone, listed) = tooldb::ops::drop_material(&mut lib, "mdf", &["MDF board".to_string()]);
+    assert_eq!((gone, listed), (1, vec!["MDF".to_string()]));
+    assert_eq!(lib.materials, vec!["Oak".to_string()]);
+    // The old name stays listed while another row still goes by it.
+    let mut kept = lib_with_rows(
+        r#"{"material": "MDF", "material_id": "mdf", "feed": 1000}, {"material": "MDF", "material_id": "hdf", "feed": 1100}"#,
+        "",
+        r#""MDF""#,
+    );
+    let (_, listed) = tooldb::ops::drop_material(&mut kept, "mdf", &["MDF board".to_string()]);
+    assert!(listed.is_empty() && kept.materials == vec!["MDF".to_string()], "{listed:?}");
+}
+
+#[test]
+fn a_save_links_rows_and_numbers_by_id_and_brings_renamed_labels_up_to_date() {
+    let db = mdf_board();
+    let known = tooldb::links::Known::new(Some(&db), Some(ROUTERS));
+    let mut lib = lib_with_rows(
+        r#"{"material": "MDF", "material_id": "mdf", "machine": "shop router", "feed": 1000},
+           {"material": "Plywood", "machine": "Nowhere", "feed": 1100}"#,
+        r#"{"machine": "Garage CNC", "number": 3}"#,
+        r#""MDF", "Plywood""#,
+    );
+    let linked = tooldb::links::link(&mut lib, &known);
+    let t = lib.tools().next().expect("the tool").1;
+    let (a, b) = (&t.cutting[0], &t.cutting[1]);
+    assert_eq!((a.material.as_str(), a.material_id.as_deref()), ("MDF board", Some("mdf")), "renamed by its id");
+    assert_eq!(
+        (a.machine.as_str(), a.machine_id.as_deref()),
+        ("shop router", Some("shop-router")),
+        "found by its name in any case; the label stays as written"
+    );
+    assert_eq!(b.material_id.as_deref(), Some("softwood-plywood"), "linked by its name");
+    assert_eq!(b.machine_id, None, "no such machine: left going by its name");
+    assert_eq!(t.numbers[0].machine_id.as_deref(), Some("cnc-2"));
+    assert_eq!(lib.materials, vec!["MDF board".to_string(), "Plywood".to_string()], "the name list follows the rename");
+    assert!(linked.ids >= 3, "{linked:?}");
+    // Linking again changes nothing.
+    let again = lib.clone();
+    assert_eq!(tooldb::links::link(&mut lib, &known), tooldb::links::Linked::default());
+    assert_eq!(lib, again);
+}
+
+#[test]
+fn a_name_two_records_share_is_left_without_an_id() {
+    let two = r#"{"machines": [{"id": "a", "name": "Router"}, {"id": "b", "name": "router"}]}"#;
+    let known = tooldb::links::Known::new(None, Some(two));
+    let mut lib = lib_with_rows(r#"{"material": "MDF", "machine": "Router", "feed": 1000}"#, "", "");
+    tooldb::links::link(&mut lib, &known);
+    assert_eq!(lib.tools().next().expect("the tool").1.cutting[0].machine_id, None);
+}
+
+#[test]
+fn an_edited_database_in_solidcrafts_folder_links_to_the_data_folder_above_it() {
+    let data = std::env::temp_dir().join(format!("tooldb-links-{}", std::process::id()));
+    let libs = data.join("tool-libraries");
+    std::fs::create_dir_all(&libs).expect("folders");
+    std::fs::write(data.join("materials.json"), mdf_board().to_text().expect("text")).expect("materials");
+    std::fs::write(data.join("machines.json"), ROUTERS).expect("machines");
+    let file = libs.join("shop.json");
+    let lib = lib_with_rows(r#"{"material": "MDF board", "machine": "Shop router", "feed": 1000}"#, "", r#""MDF board""#);
+    tooldb::store::save_edited(&file, &lib).expect("saved");
+    let text = std::fs::read_to_string(&file).expect("read back");
+    assert!(text.contains(r#""material_id": "mdf""#) && text.contains(r#""machine_id": "shop-router""#), "{text}");
+    // A new database is saved as it is: the starter's bytes, nothing linked.
+    let fresh = libs.join("new.json");
+    tooldb::store::save(&fresh, &starter()).expect("saved");
+    assert!(!std::fs::read_to_string(&fresh).expect("read back").contains("_id\""));
+    let _ = std::fs::remove_dir_all(&data);
+}

@@ -30,6 +30,16 @@ pub fn save(path: &Path, lib: &Library) -> Result<(), String> {
     write_text(path, &text)
 }
 
+/// The save of an edited database: [`save`], after linking its rows and numbers to the
+/// materials and machines SolidCraft keeps beside it (see [`crate::links`]). A new database
+/// (`init`, the starter set) is saved with [`save`] alone, so it stays Carvepath's bytes.
+pub fn save_edited(path: &Path, lib: &Library) -> Result<crate::links::Linked, String> {
+    let mut lib = lib.clone();
+    let linked = crate::links::link(&mut lib, &crate::links::Known::beside(path));
+    save(path, &lib)?;
+    Ok(linked)
+}
+
 /// The material database's save: the same check-then-write-atomically, for `materials.json`.
 pub fn save_materials(path: &Path, db: &crate::materials::Materials) -> Result<(), String> {
     db.check()?;

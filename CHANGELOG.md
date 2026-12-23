@@ -6,6 +6,10 @@ release workflow refuses a tag `vX.Y.Z` without a `## X.Y.Z` section.
 
 ## Unreleased
 
+- The tool editor lists the machines a tool is used on, each with its number, and shows the cutting
+  data for one of them at a time (#25). Machines and materials are picked from your libraries and
+  linked by id. A name that is none of yours is marked, and kept. Saving a tool sends back every row
+  and number you didn't edit as it was; a tool number used to lose its machine's id.
 - **Machines** in the web UI (#24): a list with search and a spindle or laser filter, and an editor for
   what the machine has, its limits, its G-code output, and its spindle and laser settings. It lists
   the tools on each machine. A machine name in a tool database that finds no machine, as the old

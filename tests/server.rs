@@ -1239,3 +1239,25 @@ fn a_machines_file_is_imported_by_solidcrafts_rule() {
     }
     let _ = std::fs::remove_dir_all(dir);
 }
+
+/// The page sends a tool's rows and numbers back as the file has them. A machine or material the
+/// library lacks keeps its id, and fields the Vault doesn't know are kept.
+#[test]
+fn a_tool_sent_back_keeps_its_links_to_records_that_are_gone() {
+    let (dir, port) = my_router_folder("toolids");
+    let mut lib = get_json(port, "/api/db/shop");
+    let tool = &mut lib["groups"][0]["tools"][0];
+    tool["cutting"][0]["machine_id"] = "gone".into();
+    tool["cutting"][0]["material_id"] = "gone-too".into();
+    tool["numbers"][0]["machine_id"] = "gone".into();
+    tool["numbers"][0]["later"] = "x".into();
+    let (id, cutting, numbers) = (tool["id"].clone(), tool["cutting"].clone(), tool["numbers"].clone());
+    std::fs::write(dir.join("shop.json"), lib.to_string()).expect("write");
+    let spec = serde_json::json!({ "cutting": cutting, "replace_cutting": true, "numbers": numbers, "replace_numbers": true, "notes": "n" });
+    let (status, body) = req(port, "PUT", "/api/db/shop/tool", Some(&serde_json::json!({ "id": id, "spec": spec }).to_string()));
+    assert_eq!(status, 200, "{body}");
+    let after = get_json(port, "/api/db/shop");
+    let t = find_tool(&after, id.as_str().expect("id"));
+    assert_eq!((&t["cutting"], &t["numbers"], &t["notes"]), (&cutting, &numbers, &"n".into()));
+    let _ = std::fs::remove_dir_all(dir);
+}

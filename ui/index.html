@@ -107,13 +107,19 @@ section h3.mt { margin-top: 20px; }
 label.f { display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: var(--dim); }
 label.f .hint { font-size: 11px; opacity: .8; }
 .rows { display: flex; flex-direction: column; gap: 8px; margin-bottom: 10px; }
-.cutrow { display: grid; grid-template-columns: 1.1fr 1.1fr repeat(5, .9fr) 30px; gap: 6px; align-items: center; }
-.numrow { display: grid; grid-template-columns: 1fr 90px 30px; gap: 6px; align-items: center; }
-.cutrow > input, .numrow input { padding: 6px 7px; font-size: 13px; }
+.cutrow { display: grid; grid-template-columns: 1.6fr repeat(5, .9fr) 30px; gap: 6px; align-items: center; }
+.cutrow.away { display: none; }
+.userow { display: grid; grid-template-columns: 1fr 84px 92px 30px; gap: 6px; align-items: center; padding: 5px 6px; margin: 0 -6px;
+  border: 1px solid transparent; border-radius: 8px; }
+.userow.open { background: var(--panel2); border-color: var(--line); }
+.userow.open input, .userow.open select { background: var(--bg); }
+.usecount { padding: 5px 0; font-size: 12px; color: var(--accent); background: none; border-color: transparent; }
+.nolink { grid-column: 1 / -1; font-size: 11.5px; color: var(--amber); }
+.cutrow > input, .cutrow > select, .userow input, .userow select { padding: 6px 7px; font-size: 13px; }
 /* A laser's cutting form: its speed, power, passes and air assist in place of the router's
    pass depth, stepover, rpm and plunge. The kind decides which fields are shown, not which
    are kept — a row carries every value either way, so switching kind never loses an edit. */
-.cutsec.laser .cutrow, .cutsec.laser .tablehead { grid-template-columns: 1.1fr 1.1fr repeat(3, .9fr) .8fr 30px; }
+.cutsec.laser .cutrow, .cutsec.laser .tablehead { grid-template-columns: 1.6fr repeat(3, .9fr) .8fr 30px; }
 .cutsec.laser .c-router { display: none; }
 .cutsec:not(.laser) .c-laser { display: none; }
 .cutrow label.c-air { display: flex; align-items: center; gap: 5px; font-size: 12.5px; color: var(--dim); }
@@ -121,7 +127,7 @@ label.f .hint { font-size: 11px; opacity: .8; }
 .rowdel:hover { color: var(--danger); }
 .addrow { width: 100%; border-style: dashed; color: var(--dim); padding: 6px; }
 .addrow:hover { color: var(--text); }
-.tablehead { display: grid; grid-template-columns: 1.1fr 1.1fr repeat(5, .9fr) 30px; gap: 6px;
+.tablehead { display: grid; grid-template-columns: 1.6fr repeat(5, .9fr) 30px; gap: 6px;
   font-size: 10.5px; color: var(--dim); text-transform: uppercase; letter-spacing: .4px; margin-bottom: 6px; }
 .none { color: var(--dim); font-size: 13px; padding: 4px 0 10px; }
 .idchip { font-family: ui-monospace, monospace; font-size: 12.5px; color: var(--dim);
@@ -302,7 +308,6 @@ label.tick { display: flex; align-items: center; gap: 8px; margin-bottom: 10px; 
 
 <div id="toasts"></div>
 <datalist id="materials"></datalist>
-<datalist id="machines"></datalist>
 
 <script>
 "use strict";
@@ -411,7 +416,7 @@ async function refreshSection() {
   renderAll();
   if (section === "materials") await reloadMat();
   else if (section === "machines") await reloadMach();
-  else if (dbName) await reload(selected);
+  else { await Promise.all([reloadMat(), reloadMach()]); if (dbName) await reload(selected); }
 }
 
 // What both panes and the browser tab show for the section and what is open in it.
@@ -509,7 +514,6 @@ function renderAll() {
   renderPicker(); renderToolList(); renderMatWarn(); renderMatDbList(); renderMachWarn(); renderMachList();
   renderEditor();
   $("#materials").innerHTML = (db?.materials || []).map((m) => `<option value="${esc(m)}">`).join("");
-  $("#machines").innerHTML = (db?.machines || []).map((m) => `<option value="${esc(m)}">`).join("");
 }
 
 // The tool database picker, and what the open one holds.
@@ -583,12 +587,7 @@ function editorHtml(t, groupName) {
   const g = t.geometry;
   const isAdd = mode === "add";
   const unit = t.units ?? "auto";
-  const cutRows = t.cutting.length
-    ? t.cutting.map((c) => cutRowHtml(c)).join("")
-    : `<div class="none">No cutting data — Carvepath will use its defaults.</div>`;
-  const numRows = t.numbers.length
-    ? t.numbers.map((n) => numRowHtml(n)).join("")
-    : `<div class="none">No tool numbers yet.</div>`;
+  startUses(t);
   return headHtml(t.name, "tool", isAdd) + `
   <div class="edbody">
     <section>
@@ -616,8 +615,9 @@ function editorHtml(t, groupName) {
     </section>
 
     <section>
-      <h3>Tool numbers <span style="text-transform:none;font-weight:400">— 1 to 9999, per machine</span></h3>
-      <div class="rows" id="numRows">${numRows}</div>
+      <h3>On your machines <span style="text-transform:none;font-weight:400">— tool numbers run from 1 to 9999</span></h3>
+      <div id="useRows"></div>
+      <button class="addrow" id="btnAddUse">＋ Add a machine</button>
       <h3 class="mt">Details</h3>
       <div class="frow">
         <label class="f">Tool group<select id="f-group">${groupOptionsHtml(groupName)}</select></label>
@@ -634,10 +634,11 @@ function editorHtml(t, groupName) {
     </section>
 
     <section style="grid-column: 1 / -1">
-      <h3>Cutting data</h3>
+      <h3 id="cutHead">Cutting data</h3>
       <div id="cutSec" class="cutsec${g.kind === "laser" ? " laser" : ""}">
-      <div class="tablehead"><span>Material</span><span>Machine</span><span class="c-router">Pass (mm)</span><span class="c-router" title="Fraction of the diameter; a tapered ball nose: of its ball tip">Stepover</span><span class="c-router">RPM</span><span class="c-router">Feed</span><span class="c-laser" title="A laser's cutting speed">Speed</span><span class="c-router">Plunge</span><span class="c-laser" title="Laser power, % of full">Power %</span><span class="c-laser" title="Passes round each shape">Passes</span><span class="c-laser">Air</span><span></span></div>
-      <div class="rows" id="cutRows">${cutRows}</div>
+      <div class="tablehead"><span>Material</span><span class="c-router">Pass (mm)</span><span class="c-router" title="Fraction of the diameter; a tapered ball nose: of its ball tip">Stepover</span><span class="c-router">RPM</span><span class="c-router">Feed</span><span class="c-laser" title="A laser's cutting speed">Speed</span><span class="c-router">Plunge</span><span class="c-laser" title="Laser power, % of full">Power %</span><span class="c-laser" title="Passes round each shape">Passes</span><span class="c-laser">Air</span><span></span></div>
+      <div class="rows" id="cutRows">${t.cutting.map((c, i) => cutRowHtml(c, useOfCut[i])).join("")}</div>
+      <div class="none" id="cutNone" hidden></div>
       </div>
       <button class="addrow" id="btnAddCut">＋ Add cutting data</button>
     </section>
@@ -645,14 +646,137 @@ function editorHtml(t, groupName) {
   </div>`;
 }
 
-function cutRowHtml(c) {
+// ---- the machines a tool is used on ----
+// A tool's cutting rows and numbers, sorted by machine: one entry of `uses` each. A row stays in
+// the page whichever machine is open, and each keeps what the file has for it (data-o), so a save
+// sends back everything the user didn't touch exactly as it was — ids and fields unknown here too.
+let uses = [];       // [{ key, machine, id, moved, numbers: [{ at, was, text }] }]
+let useOpen = null;  // the key of the machine whose cutting data is shown
+let useOfCut = [];   // the machine key of each cutting row the tool came with
+const ANY = "any";
+const fold = (v) => String(v || "").trim().toLowerCase();
+
+// The record a row's id or name finds: by its id when it has one, else by its name.
+const findMachine = (name, id) => machDb?.machines.find((m) => (id ? m.id === id : fold(name) && fold(m.name) === fold(name))) || null;
+const findMaterial = (name, id) => matDb?.materials.find((m) => (id ? m.id === id : fold(name) && [m.name, ...(m.other_names || [])].some((n) => fold(n) === fold(name)))) || null;
+
+function startUses(t) {
+  uses = [];
+  const useFor = (name, id) => {
+    const m = findMachine(name, id);
+    const key = m ? "id:" + m.id : fold(name) ? `name:${fold(name)}:${id || ""}` : ANY;
+    let u = uses.find((x) => x.key === key);
+    if (!u) uses.push(u = { key, machine: m ? m.name : (name || "").trim(), id: m ? m.id : id || null, linked: !!m, moved: false, numbers: [] });
+    return u;
+  };
+  useOfCut = t.cutting.map((c) => useFor(c.machine, c.machine_id).key);
+  t.numbers.forEach((n, at) => useFor(n.machine, n.machine_id).numbers.push({ at, was: n, text: String(n.number) }));
+  // After a save, the machine that was open stays open.
+  if (!uses.some((u) => u.key === useOpen)) useOpen = uses[0]?.key ?? null;
+}
+
+const cutsOf = (key) => [...document.querySelectorAll("#cutRows .cutrow")].filter((row) => row.dataset.use === key);
+const useName = (u) => (u.key === ANY ? "any machine" : u.machine);
+
+// What a tool can be put on: the library's machines, and any machine when it has no such row.
+// Without a library, the names this database already uses, or a new one.
+function useOptions(u) {
+  const taken = (key) => key !== u.key && uses.some((x) => x.key === key);
+  const list = machDb ? machDb.machines.map((m) => ["id:" + m.id, m.name]) : (db?.machines || []).map((n) => [`name:${fold(n)}:`, n]);
+  if (u.key !== ANY && !list.some(([k]) => k === u.key)) list.unshift([u.key, u.machine]);
+  list.push([ANY, "Any machine"]);
+  if (!machDb) list.push(["new", "Another name…"]);
+  return list.map(([k, n]) => `<option value="${esc(k)}"${k === u.key ? " selected" : ""}${taken(k) ? " disabled" : ""}>${esc(n)}</option>`).join("");
+}
+
+function renderUses() {
+  $("#useRows").innerHTML = uses.map((u, i) => {
+    const n = cutsOf(u.key).length;
+    const numbers = u.numbers.length ? u.numbers : [{ text: "" }];
+    return `<div class="userow${u.key === useOpen ? " open" : ""}" data-use="${i}">
+      <select data-u="machine" aria-label="Machine">${useOptions(u)}</select>
+      ${u.key === ANY && !u.numbers.length ? "<span></span>" : `<span>${numbers.map((x, k) => `<input type="number" step="1" min="1" max="9999" data-u="number" data-k="${k}" value="${esc(x.text)}" placeholder="No." aria-label="Tool number on ${esc(useName(u))}">`).join("")}</span>`}
+      <button class="usecount" title="Show its cutting data">${n} ${n === 1 ? "material" : "materials"}</button>
+      <button class="rowdel usedel" title="Take the tool off this machine">✕</button>
+      ${machDb && !u.linked && u.key !== ANY ? `<span class="nolink">Not one of your machines. Pick one here, or link the name in Machines.</span>` : ""}
+    </div>`;
+  }).join("") || `<div class="none">This tool isn't on a machine yet.</div>`;
+  showCuts();
+}
+
+// Show the open machine's cutting rows; the others stay in the page, out of sight.
+function showCuts() {
+  const u = uses.find((x) => x.key === useOpen);
+  for (const row of document.querySelectorAll("#cutRows .cutrow")) row.classList.toggle("away", row.dataset.use !== useOpen);
+  const n = u ? cutsOf(u.key).length : 0;
+  $("#cutHead").textContent = u ? `Cutting data on ${useName(u)}` : "Cutting data";
+  $("#cutSec .tablehead").hidden = !n;
+  $("#cutNone").hidden = n > 0;
+  $("#cutNone").textContent = u ? `No cutting data for ${useName(u)} yet.` : "Add a machine first, then its cutting data.";
+  $("#btnAddCut").hidden = !u;
+}
+
+function addUse() {
+  const free = machDb?.machines.find((m) => !uses.some((u) => u.key === "id:" + m.id));
+  if (free) uses.push({ key: "id:" + free.id, machine: free.name, id: free.id, linked: true, moved: true, numbers: [] });
+  else if (!machDb) {
+    const name = (prompt("Machine name:") || "").trim();
+    if (!name) return;
+    const key = `name:${fold(name)}:`;
+    if (uses.some((u) => u.key === key)) { toast(`The tool is on ${name} already.`, true); return; }
+    uses.push({ key, machine: name, id: null, linked: false, moved: true, numbers: [] });
+  } else if (!uses.some((u) => u.key === ANY)) uses.push({ key: ANY, machine: "", id: null, linked: false, moved: true, numbers: [] });
+  else { toast("The tool is on every machine you have. Add another in Machines.", true); return; }
+  useOpen = uses.at(-1).key;
+  renderUses(); markDirty();
+}
+
+// Another machine picked for a line: its rows and numbers go with it.
+function moveUse(u, key) {
+  const rows = cutsOf(u.key);
+  let name = "";
+  if (key === "new") {
+    name = (prompt("Machine name:", u.machine) || "").trim();
+    key = `name:${fold(name)}:`;
+    if (!name || uses.some((x) => x.key === key)) { renderUses(); return; }
+  }
+  if (key === ANY && u.numbers.some((n) => n.text.trim())) { toast("A tool number needs a machine: clear the number first.", true); renderUses(); return; }
+  const m = key.startsWith("id:") ? machById(key.slice(3)) : null;
+  if (m) name = m.name;
+  else if (key !== ANY && !name) name = (db?.machines || []).find((n) => `name:${fold(n)}:` === key) || u.machine;
+  if (useOpen === u.key) useOpen = key;
+  Object.assign(u, { key, machine: name, id: m ? m.id : null, linked: !!m, moved: true });
+  if (key === ANY) u.numbers = [];
+  for (const row of rows) row.dataset.use = key;
+  renderUses(); markDirty();
+}
+
+function removeUse(u) {
+  const rows = cutsOf(u.key);
+  if (rows.length && !confirm(`Take the tool off ${useName(u)}? Its cutting data for ${rows.length} ${rows.length === 1 ? "material" : "materials"} there goes when you save.`)) return;
+  for (const row of rows) row.remove();
+  uses.splice(uses.indexOf(u), 1);
+  if (useOpen === u.key) useOpen = uses[0]?.key ?? null;
+  renderUses(); markDirty();
+}
+
+// A row's material: one of the library's, or the name it has when that finds none. `picked` is
+// what the box showed first, so a row nobody re-picked keeps its own name for the material.
+function materialPicker(c) {
+  if (!matDb) return `<input list="materials" data-c="material" value="${esc(c.material)}" placeholder="Any material" aria-label="Material">`;
+  const m = findMaterial(c.material, c.material_id);
+  const at = m ? m.id : c.fresh ? "?" : fold(c.material) ? "name" : "";
+  const option = (v, label) => `<option value="${esc(v)}"${v === at ? " selected" : ""}>${esc(label)}</option>`;
+  return `<select data-c="material" data-picked="${esc(at)}" aria-label="Material">${at === "?" ? option("?", "Pick a material…") : ""}${at === "name" ? option("name", `${c.material} (not linked)`) : ""}${
+    matDb.materials.map((x) => option(x.id, x.name)).join("")}${option("", "Any material")}</select>`;
+}
+
+function cutRowHtml(c, use) {
   // data-o carries the row as the file has it: collectSpec sends back anything a newer version
-  // adds from there, so a save never drops a field this page has no input for. A laser's power,
-  // passes and air assist now have inputs of their own — the router fields and the laser fields
-  // ride in the same row, and the tool's kind decides which set the section shows.
-  return `<div class="cutrow" data-o="${esc(JSON.stringify(c))}">
-    <input list="materials" data-c="material" value="${esc(c.material)}" placeholder="MDF">
-    <input list="machines" data-c="machine" value="${esc(c.machine)}" placeholder="machine">
+  // adds from there, so a save never drops a field this page has no input for. The router fields
+  // and the laser fields ride in the same row, and the tool's kind decides which set shows.
+  return `<div class="cutrow" data-use="${esc(use)}" data-o="${esc(JSON.stringify(c))}">
+    ${materialPicker(c)}
     <input type="number" step="any" class="c-router" data-c="pass_depth" value="${c.pass_depth}">
     <input type="number" step="any" class="c-router" data-c="stepover" value="${c.stepover}">
     <input type="number" step="any" class="c-router" data-c="rpm" value="${c.rpm}">
@@ -661,15 +785,7 @@ function cutRowHtml(c) {
     <input type="number" step="any" min="0" max="100" class="c-laser" data-c="power_pct" value="${c.power_pct ?? 0}" title="Laser power, % of full">
     <input type="number" step="1" min="0" class="c-laser" data-c="passes" value="${c.passes ?? 0}" title="Passes round each shape">
     <label class="c-laser c-air" title="Laser air assist"><input type="checkbox" data-c="air_assist"${c.air_assist ? " checked" : ""}> Air</label>
-    <button class="rowdel" title="Remove row">✕</button>
-  </div>`;
-}
-
-function numRowHtml(n) {
-  return `<div class="numrow">
-    <input list="machines" data-n="machine" value="${esc(n.machine)}" placeholder="machine">
-    <input type="number" step="1" min="1" max="9999" data-n="number" value="${n.number}">
-    <button class="rowdel" title="Remove">✕</button>
+    <button class="rowdel cutdel" title="Remove row">✕</button>
   </div>`;
 }
 
@@ -677,15 +793,15 @@ function bindEditor() {
   const body = $("#main");
   bindHead({ save, copy: duplicateTool, del: deleteTool });
   $("#btnAddCut")?.addEventListener("click", () => {
-    $("#cutRows .none")?.remove();
     // A new laser row starts at the host's starter figures — full power, air on, two passes —
     // so it saves as a row Carvepath's laser branch accepts; the router's defaults are unchanged.
     const laser = $("#f-kind")?.value === "laser";
     const row = laser
-      ? { material: "", machine: "", pass_depth: 1.5, stepover: 0.4, rpm: 18000, feed: 300, plunge_feed: 300, power_pct: 100, passes: 2, air_assist: true }
-      : { material: "", machine: "", pass_depth: 1.5, stepover: 0.4, rpm: 18000, feed: 1000, plunge_feed: 300 };
-    $("#cutRows").insertAdjacentHTML("beforeend", cutRowHtml(row));
-    markDirty();
+      ? { fresh: true, material: "", machine: "", pass_depth: 1.5, stepover: 0.4, rpm: 18000, feed: 300, plunge_feed: 300, power_pct: 100, passes: 2, air_assist: true }
+      : { fresh: true, material: "", machine: "", pass_depth: 1.5, stepover: 0.4, rpm: 18000, feed: 1000, plunge_feed: 300 };
+    $("#cutRows").insertAdjacentHTML("beforeend", cutRowHtml(row, useOpen));
+    renderUses(); markDirty();
+    cutsOf(useOpen).at(-1).querySelector('[data-c="material"]').focus();
   });
   // The kind decides which cutting fields a row shows: a laser's speed, power, passes and air
   // assist in place of the router's pass depth, stepover, rpm and plunge. Nothing is
@@ -694,11 +810,31 @@ function bindEditor() {
     $("#cutSec")?.classList.toggle("laser", $("#f-kind").value === "laser");
     markDirty();
   });
-  // Assignment, not addEventListener: the editor re-renders often and #main outlives them all.
-  body.onclick = (e) => {
-    const del = e.target.closest(".rowdel");
-    if (del) { del.closest(".cutrow, .numrow").remove(); markDirty(); }
-  };
+  $("#btnAddUse").addEventListener("click", addUse);
+  const useOfRow = (e) => uses[e.target.closest(".userow")?.dataset.use];
+  $("#useRows").addEventListener("change", (e) => { if (e.target.dataset.u === "machine") moveUse(useOfRow(e), e.target.value); });
+  $("#useRows").addEventListener("input", (e) => {
+    if (e.target.dataset.u !== "number") return;
+    const u = useOfRow(e), k = Number(e.target.dataset.k);
+    (u.numbers[k] ??= { text: "" }).text = e.target.value;
+  });
+  $("#useRows").addEventListener("click", (e) => {
+    const u = useOfRow(e);
+    if (e.target.closest(".usedel")) removeUse(u);
+    else if (e.target.closest(".usecount")) { useOpen = u.key; renderUses(); }
+  });
+  // Going into a machine's line opens its cutting data, without drawing the line again.
+  $("#useRows").addEventListener("focusin", (e) => {
+    const u = useOfRow(e);
+    if (!u || u.key === useOpen) return;
+    useOpen = u.key;
+    for (const row of document.querySelectorAll(".userow")) row.classList.toggle("open", uses[row.dataset.use] === u);
+    showCuts();
+  });
+  $("#cutRows").addEventListener("click", (e) => {
+    if (e.target.closest(".cutdel")) { e.target.closest(".cutrow").remove(); renderUses(); markDirty(); }
+  });
+  renderUses();
 }
 
 // ------------------------------------------------------------- collect ----
@@ -717,14 +853,29 @@ function readNum(el, label, fallback) {
 
 function collectSpec() {
   const kind = $("#f-kind").value;
-  const cutting = [...document.querySelectorAll("#cutRows .cutrow")].map((row, i) => {
+  const cutting = [...document.querySelectorAll("#cutRows .cutrow")].map((row) => {
     const g = (f) => row.querySelector(`[data-c="${f}"]`);
-    const label = (what) => `Cutting data row ${i + 1}: ${what}`;
+    const use = uses.find((u) => u.key === row.dataset.use);
+    const label = (what) => `Cutting data on ${useName(use)}, row ${cutsOf(use.key).indexOf(row) + 1}: ${what}`;
     // The file's row first, so anything a newer version adds rides along unchanged; the inputs
     // then overwrite what they do show — the router's seven fields and a laser's power, passes
     // and air assist. Hidden fields keep their values: a row carries every field when its kind
     // changes, and the server judges a laser's row by Carvepath's laser branch.
-    const keep = row.dataset.o ? JSON.parse(row.dataset.o) : {};
+    const { fresh, ...keep } = JSON.parse(row.dataset.o);
+    // Its machine and material change only when another was picked: name and id together.
+    if (fresh || use.moved) { keep.machine = use.machine; keep.machine_id = use.id; }
+    const mat = g("material");
+    if (mat.tagName === "INPUT") {
+      if (mat.value.trim() !== keep.material) { keep.material = mat.value.trim(); keep.material_id = null; }
+    } else if (mat.value !== mat.dataset.picked) {
+      const m = matById(mat.value);
+      keep.material = m ? m.name : ""; keep.material_id = m ? m.id : null;
+    } else if (mat.value === "?") throw new Error(label("pick a material"));
+    // Only one row for a material on a machine is ever used, so a second isn't added.
+    if (fresh || mat.value !== (mat.dataset.picked ?? mat.defaultValue)) {
+      const twin = cutsOf(use.key).some((o) => o !== row && fold(o.querySelector('[data-c="material"]').value) === fold(mat.value));
+      if (twin) throw new Error(label(`there is a row for ${keep.material || "any material"} already`));
+    }
     const passes = readNum(g("passes"), label("passes"), 0);
     if (!Number.isInteger(passes) || passes < 0) throw new Error(`${label("passes")}: ${passes} is not a whole number`);
     // Passes run from 1 to 100 in Carvepath's tool commands. A row the file already carries
@@ -738,22 +889,17 @@ function collectSpec() {
     const router = (f, what) => (kind === "laser" ? keep[f] : readNum(g(f), label(what)));
     return {
       ...keep,
-      material: g("material").value.trim(), machine: g("machine").value.trim(),
       pass_depth: router("pass_depth", "pass depth"), stepover: router("stepover", "stepover"),
       rpm: router("rpm", "RPM"), feed: readNum(g("feed"), label("feed")), plunge_feed: router("plunge_feed", "plunge"),
       power_pct: readNum(g("power_pct"), label("power"), 0), passes, air_assist: !!g("air_assist")?.checked,
     };
   });
-  const numbers = [];
-  document.querySelectorAll("#numRows .numrow").forEach((row, i) => {
-    const machine = row.querySelector('[data-n="machine"]').value.trim();
-    const numEl = row.querySelector('[data-n="number"]');
-    if (!machine && numEl.value.trim() === "") return; // an untouched blank row
-    if (!machine) throw new Error(`Tool number row ${i + 1} names no machine`);
-    const number = readNum(numEl, `Tool number row ${i + 1}`);
-    if (!Number.isInteger(number)) throw new Error(`Tool number row ${i + 1}: ${number} is not a whole number`);
-    numbers.push({ machine, number });
-  });
+  const numbers = uses.flatMap((u) => u.numbers.filter((n) => n.text.trim() !== "").map((n) => {
+    const number = Number(n.text);
+    if (!Number.isInteger(number)) throw new Error(`The tool number on ${useName(u)} is not a whole number`);
+    const on = n.was && !u.moved ? n.was : { ...n.was, machine: u.machine, machine_id: u.id };
+    return { at: n.at ?? Infinity, n: { ...on, number } };
+  })).sort((a, b) => (a.at === b.at ? 0 : a.at - b.at)).map((x) => x.n);
   const flutes = readNum($("#f-flutes"), "Flutes");
   // A laser needs no flutes — Carvepath's laser branch skips the flute rule, as Geometry's
   // own check does; a cutter still needs at least one.

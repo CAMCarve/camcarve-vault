@@ -6,6 +6,9 @@ release workflow refuses a tag `vX.Y.Z` without a `## X.Y.Z` section.
 
 ## Unreleased
 
+- A fresh starter set shows no warnings (#35). A material without cutting data, or missing from a tool
+  database's Carvepath list, is no longer called something to fix; the material list still shows
+  "no cutting data" beside it.
 - Every id the Vault makes is a random GUID (#30), never made from the tool's or material's name.
   SolidCraft and the Vault add to the same files, and could give two different records one id.
   `add` and `copy` now print the name with the id: `added 6 mm upcut (1jjd15ax…)`.

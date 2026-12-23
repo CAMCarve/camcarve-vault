@@ -28,36 +28,46 @@ input, select, textarea { background: var(--panel2); border: 1px solid var(--lin
 input:focus, select:focus, textarea:focus { outline: none; border-color: var(--accent); }
 input[type="checkbox"] { width: auto; }
 
-#app { display: grid; grid-template-columns: 300px 1fr; height: 100vh; }
+#app { display: grid; grid-template-columns: 92px 300px 1fr; height: 100vh; }
 #rightcol { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
-.topbar { display: flex; align-items: center; gap: 14px; padding: 10px 20px;
-  background: var(--panel); border-bottom: 1px solid var(--line); }
-.dbtitle { display: flex; align-items: baseline; gap: 10px; min-width: 0; }
-#dbTitle { font-size: 21px; font-weight: 650; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-#dbSub { font-size: 13px; color: var(--dim); white-space: nowrap; flex-shrink: 0; }
-#dbRename { font-size: 21px; font-weight: 650; color: var(--text); width: auto; max-width: 46vw;
-  background: var(--panel); border: 1px solid var(--accent); border-radius: 6px; padding: 0 6px; outline: none; }
-#btnRenameDb { color: var(--dim); padding: 4px 7px; display: inline-flex; align-items: center; flex-shrink: 0; }
-#btnRenameDb:hover { color: var(--text); }
-#btnRenameDb svg { display: block; }
-.topactions { margin-left: auto; display: flex; align-items: center; gap: 8px; flex-shrink: 0; }
+button:focus-visible, summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+button:disabled { opacity: .45; cursor: default; }
+
+/* ---- rail ---- */
+#rail { background: var(--bg); border-right: 1px solid var(--line); display: flex; flex-direction: column;
+  align-items: stretch; gap: 4px; padding: 14px 8px; }
+#rail img { width: 36px; height: 36px; margin: 0 auto 12px; }
+#rail button { display: flex; flex-direction: column; align-items: center; gap: 5px; padding: 10px 2px;
+  background: none; border-color: transparent; color: var(--dim); font-size: 12px; }
+#rail button:hover { color: var(--text); background: var(--panel); }
+#rail button[aria-current] { color: var(--text); background: var(--panel2); border-color: var(--line); }
+#rail button[aria-current] svg { color: var(--accent); }
+#rail svg { width: 24px; height: 24px; }
 
 /* ---- sidebar ---- */
 #sidebar { background: var(--panel); border-right: 1px solid var(--line);
   display: flex; flex-direction: column; min-height: 0; }
-.brand { padding: 14px 16px 10px; display: flex; align-items: center; gap: 11px; }
-.brand img { width: 36px; height: 36px; flex-shrink: 0; }
-.brand .word { font-size: 18px; font-weight: 700; letter-spacing: .3px; }
-.brand span { display: block; font-size: 11px; font-weight: 400; color: var(--dim); margin-top: 2px; }
-.brand .gear { margin-left: auto; color: var(--dim); font-size: 30px; line-height: 1; padding: 3px 9px; }
-.brand .gear:hover { color: var(--text); }
-#search { margin: 0 12px 8px; }
-#toolList { flex: 1; overflow-y: auto; padding-bottom: 8px; }
+.pane { display: flex; flex-direction: column; min-height: 0; flex: 1; }
+.pane[hidden] { display: none; }
+.pane > h1 { font-size: 17px; font-weight: 650; margin: 0; padding: 14px 16px 8px; }
+.dbbar { margin: 0 12px 10px; padding: 0 0 10px; border-bottom: 1px solid var(--line); }
+.dbbar label { font-size: 12px; color: var(--dim); }
+.dbbar select { margin-top: 4px; font-weight: 600; }
+.dbbtns { display: flex; gap: 5px; margin-top: 6px; }
+.dbbtns button { flex: 1; padding: 4px 0; font-size: 12px; }
+.sub { font-size: 12px; color: var(--dim); }
+.dbbar .sub { margin-top: 6px; }
+.filters { display: flex; gap: 6px; margin: 0 12px 8px; }
+.filters select { width: auto; max-width: 45%; }
+.list { flex: 1; overflow-y: auto; padding-bottom: 8px; min-height: 0; }
 .ghead { position: sticky; top: 0; background: var(--panel); color: var(--dim);
   font-size: 11px; text-transform: uppercase; letter-spacing: .8px;
   padding: 10px 16px 4px; display: flex; justify-content: space-between; }
 .trow { display: grid; grid-template-columns: 34px 1fr; gap: 2px 8px;
-  padding: 7px 12px 7px 14px; cursor: pointer; border-left: 2px solid transparent; }
+  padding: 7px 12px 7px 14px; cursor: pointer; width: 100%; text-align: left; background: none;
+  border: none; border-left: 2px solid transparent; border-radius: 0; }
+.trow.plain { grid-template-columns: 1fr; }
+.trow:focus-visible { outline-offset: -2px; }
 .trow:hover { background: var(--panel2); }
 .trow.sel { background: var(--panel2); border-left-color: var(--accent); }
 .tnum { grid-row: span 2; align-self: center; text-align: center; font-family: ui-monospace, monospace;
@@ -66,7 +76,8 @@ input[type="checkbox"] { width: auto; }
 .trow.sel .tnum { color: var(--accent); border-color: var(--accent); }
 .tname { font-weight: 550; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .tkind { font-size: 11.5px; color: var(--dim); }
-.sidefoot { border-top: 1px solid var(--line); padding: 10px 12px; }
+.sidefoot { border-top: 1px solid var(--line); padding: 10px 12px; display: flex; flex-wrap: wrap; gap: 6px; }
+.sidefoot button { padding: 7px 10px; }
 
 /* ---- main ---- */
 #main { flex: 1; overflow-y: auto; min-width: 0; }
@@ -126,29 +137,29 @@ dialog label { display: flex; flex-direction: column; gap: 5px; font-size: 13px;
 dialog label.check { flex-direction: row; align-items: center; gap: 8px; }
 .dlgbtns { display: flex; justify-content: flex-end; gap: 8px; margin-top: 6px; }
 
-/* ---- setup dialog: group and material managers ---- */
+/* ---- the group and material list managers ---- */
 .grow { display: flex; align-items: center; gap: 10px; padding: 7px 2px; border-bottom: 1px solid var(--line); }
 .grow:last-child { border-bottom: none; }
 .grow .gname { flex: 1; font-weight: 550; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .grow .gcount { color: var(--dim); font-size: 12px; white-space: nowrap; }
 .manager { min-width: 380px; }
 .manager .hint { color: var(--dim); font-size: 12px; margin: 12px 0 14px; }
-#setupMenu { position: fixed; z-index: 40; min-width: 180px; padding: 5px; background: var(--panel2);
-  border: 1px solid var(--line); border-radius: 8px; box-shadow: 0 6px 24px rgba(0,0,0,.4); }
-#setupMenu[hidden] { display: none; }
-#setupMenu .mhead { color: var(--dim); font-size: 11px; text-transform: uppercase; letter-spacing: .04em; padding: 5px 10px 4px; }
-#setupMenu button { display: block; width: 100%; text-align: left; border: none; background: none; padding: 7px 10px; border-radius: 6px; }
-#setupMenu button:hover, #setupMenu button:focus { background: var(--line); outline: none; }
 .dlgadd { display: flex; gap: 8px; }
 .dlgadd input { flex: 1; }
-#groupList, #materialList, #matDbList { max-height: 28vh; overflow-y: auto; }
-.matrow.sel { background: var(--panel2); }
-#matWarn { margin: 0 0 10px; color: var(--amber); font-size: 12.5px; }
+#groupList, #materialList { max-height: 45vh; overflow-y: auto; }
+#matWarn { margin: 0 12px 8px; color: var(--amber); font-size: 12.5px; max-height: 30vh; overflow-y: auto; flex-shrink: 0; }
 #matWarn summary { cursor: pointer; }
 #matWarn ul { margin: 6px 0 0; padding-left: 18px; }
-.matgrid { display: grid; grid-template-columns: 1fr 1fr; gap: 2px 12px; }
-.matsave { font-size: 12px; color: var(--dim); margin-right: auto; align-self: center; }
-.matsave.dirty { color: var(--amber); }
+table.uses { width: 100%; border-collapse: collapse; font-size: 13px; }
+table.uses th { text-align: left; font-size: 10.5px; color: var(--dim); text-transform: uppercase; letter-spacing: .4px; font-weight: 600; }
+table.uses th, table.uses td { padding: 6px 10px 6px 0; border-bottom: 1px solid var(--line); vertical-align: top; }
+table.uses tr:last-child td { border-bottom: none; }
+button.link { background: none; border: none; padding: 0; color: var(--accent); text-align: left; border-radius: 3px; }
+button.link:hover { text-decoration: underline; }
+.wide { grid-column: 1 / -1; overflow-x: auto; }
+dl.facts { display: grid; grid-template-columns: auto 1fr; gap: 6px 18px; margin: 0; }
+dl.facts dt { color: var(--dim); } dl.facts dd { margin: 0; }
+#btnBack { display: none; }
 #toasts { position: fixed; right: 18px; bottom: 18px; display: flex; flex-direction: column;
   gap: 8px; z-index: 50; max-width: 420px; }
 .toast { background: var(--panel2); border: 1px solid var(--line); border-left: 3px solid var(--ok);
@@ -156,34 +167,81 @@ dialog label.check { flex-direction: row; align-items: center; gap: 8px; }
   animation: rise .18s ease-out; }
 .toast.err { border-left-color: var(--danger); }
 @keyframes rise { from { opacity: 0; transform: translateY(6px); } }
-@media (max-width: 760px) { #app { grid-template-columns: 1fr; } #sidebar { display: none; } }
+/* A narrow window shows the list or the editor, one at a time; the rail runs across the top. */
+@media (max-width: 760px) {
+  #app { display: flex; flex-direction: column; height: 100dvh; }
+  #rail { flex-direction: row; border-right: none; border-bottom: 1px solid var(--line); padding: 6px 10px; align-items: center; }
+  #rail img { margin: 0 6px 0 0; width: 28px; height: 28px; }
+  #rail button { flex: 1; flex-direction: row; justify-content: center; padding: 8px 4px; }
+  #rail svg { width: 18px; height: 18px; }
+  #sidebar { border-right: none; flex: 1; }
+  #rightcol { flex: 0 1 auto; }
+  #app[data-pane="editor"] #sidebar { display: none; }
+  #app[data-pane="editor"] #rightcol { flex: 1; }
+  #app[data-pane="editor"] #btnBack { display: block; align-self: flex-start; margin: 8px 12px 0; }
+  .center { height: auto; }
+  .center img { display: none; }
+  .edhead { flex-wrap: wrap; padding: 10px 12px; }
+  .titleinput { flex-basis: 100%; }
+  .edactions { flex-wrap: wrap; }
+  .edbody { padding: 12px; grid-template-columns: minmax(0, 1fr); }
+  .cutsec { overflow-x: auto; }
+  .cutsec .tablehead, .cutsec .rows { min-width: 700px; }
+}
 </style>
 </head>
 <body>
 <div id="app">
+  <nav id="rail" aria-label="Sections">
+    <img src="/logo.svg" alt="CAMCarve Vault">
+    <button data-section="tools"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" aria-hidden="true"><path d="M9 2h6v8H9zM9 10l1 2v7l2 3 2-3v-7l1-2M10 15l4-2M10 19l4-2"/></svg>Tools</button>
+    <button data-section="machines"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" aria-hidden="true"><path d="M3 20h18M5 20V5h14v15M5 8h14M9 5v7h6V5M12 12v4"/></svg>Machines</button>
+    <button data-section="materials"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l9 5-9 5-9-5zM3 12l9 5 9-5M3 16l9 5 9-5"/></svg>Materials</button>
+  </nav>
   <aside id="sidebar">
-    <div class="brand">
-      <img src="/logo.svg" alt="CAMCarve Vault logo">
-      <div class="word">CAMCarve Vault<span>Tools, machines and materials</span></div>
-      <button id="btnSetup" class="icon gear" title="Setup" aria-haspopup="menu" aria-expanded="false">⚙</button>
+    <div class="pane" data-for="tools">
+      <h1>Tools</h1>
+      <div class="dbbar">
+        <label>Tool database<select id="dbPick"></select></label>
+        <div class="dbbtns">
+          <input type="file" id="fileOpen" accept=".json,.vtdb,application/json" hidden>
+          <button id="btnNewDb" title="New database">New</button>
+          <button id="btnOpenDb" title="Open a database file: a Carvepath .json, or a Vectric .vtdb to convert">Open…</button>
+          <button id="btnRenameDb" title="Rename this database">Rename</button>
+          <button id="btnCloseDb" title="Close this database">Close</button>
+          <button id="btnDelDb" class="danger" title="Delete this database">Delete</button>
+        </div>
+        <div id="dbSub" class="sub"></div>
+      </div>
+      <div class="filters"><input id="search" type="search" placeholder="Search tools…" aria-label="Search tools" autocomplete="off"></div>
+      <div id="toolList" class="list"></div>
+      <div class="sidefoot">
+        <button id="btnAddTool" class="primary">＋ Add tool</button>
+        <button id="btnGroups">Groups…</button>
+        <button id="btnLibMaterials" title="The materials this database offers in Carvepath">Material list…</button>
+      </div>
     </div>
-    <input id="search" type="search" placeholder="Search tools…" autocomplete="off">
-    <div id="toolList"></div>
-    <div class="sidefoot">
-      <button id="btnAddTool" class="primary">＋ Add Tool</button>
+    <div class="pane" data-for="machines" hidden>
+      <h1>Machines</h1>
+      <div class="filters"><input id="machSearch" type="search" placeholder="Search machines…" aria-label="Search machines" autocomplete="off"></div>
+      <div id="machList" class="list"></div>
+    </div>
+    <div class="pane" data-for="materials" hidden>
+      <h1>Materials</h1>
+      <div class="filters">
+        <input id="matSearch" type="search" placeholder="Search materials…" aria-label="Search materials" autocomplete="off">
+        <select id="matFilter" aria-label="Category"></select>
+      </div>
+      <details id="matWarn" hidden></details>
+      <div id="matDbList" class="list"></div>
+      <div class="sidefoot">
+        <button id="btnAddMaterial" class="primary">＋ Add material</button>
+        <button id="btnMatRestore" title="Add the starter materials this database lacks">Restore starters</button>
+      </div>
     </div>
   </aside>
   <div id="rightcol">
-    <div class="topbar">
-      <div class="dbtitle"><span id="dbTitle"></span><input id="dbRename" hidden autocomplete="off" spellcheck="false"><span id="dbSub"></span><button id="btnRenameDb" class="icon" title="Rename database" hidden><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M3 17.25V21h3.75L17.81 9.94l-3.75-3.75L3 17.25zM20.71 7.04c.39-.39.39-1.02 0-1.41l-2.34-2.34c-.39-.39-1.02-.39-1.41 0l-1.83 1.83 3.75 3.75 1.83-1.83z"/></svg></button></div>
-      <div class="topactions">
-        <input type="file" id="fileOpen" accept=".json,.vtdb,application/json" hidden>
-        <button id="btnOpenDb" class="primary" title="Open a database file: a Carvepath .json, or a Vectric .vtdb to convert">Open…</button>
-        <button id="btnNewDb" class="icon" title="New database">＋</button>
-        <button id="btnDelDb" class="icon danger" title="Delete this database">🗑</button>
-        <button id="btnCloseDb" title="Close this database">Close</button>
-      </div>
-    </div>
+    <button id="btnBack">‹ Back to the list</button>
     <main id="main"></main>
   </div>
 </div>
@@ -198,12 +256,6 @@ dialog label.check { flex-direction: row; align-items: center; gap: 8px; }
   </div>
 </dialog>
 
-<div id="setupMenu" role="menu" hidden>
-  <div class="mhead">Setup</div>
-  <button role="menuitem" data-manager="dlgGroups">Tool groups…</button>
-  <button role="menuitem" data-manager="dlgMaterials">Materials…</button>
-</div>
-
 <dialog id="dlgGroups" class="manager">
   <h3>Tool groups</h3>
   <div id="groupList"></div>
@@ -216,30 +268,16 @@ dialog label.check { flex-direction: row; align-items: center; gap: 8px; }
   <div class="dlgbtns"><button class="btnDone">Done</button></div>
 </dialog>
 
-<dialog id="dlgMaterials" class="manager" style="min-width: 560px; max-width: 92vw">
-  <h3>Materials</h3>
-  <div id="matStatus"></div>
-  <details id="matWarn" hidden></details>
-  <div id="matDbList"></div>
-  <div id="matForm" hidden></div>
+<dialog id="dlgLibMaterials" class="manager">
+  <h3 id="libMatHead"></h3>
+  <div id="materialList"></div>
+  <p class="hint">This database's list is what Carvepath offers for a job. Removing a material
+  here also removes every tool's cutting data for it; the tools themselves stay.</p>
   <div class="dlgadd">
-    <input id="newMaterialName" placeholder="New material name" autocomplete="off">
-    <button id="btnAddMaterial" class="primary">Add material</button>
+    <input id="newLibMaterialName" placeholder="New material name for this database" autocomplete="off">
+    <button id="btnAddLibMaterial" class="primary">Add to list</button>
   </div>
-  <p class="hint">materials.json is the material database SolidCraft's routing keeps per user; a
-  new one is made with the starter set, never empty. Removing a material here also removes its
-  cutting data from the tool databases in this folder.</p>
-  <div id="libMatSection" hidden>
-    <h3 id="libMatHead" style="text-transform:uppercase;font-size:12px;letter-spacing:.8px;color:var(--dim);margin:16px 0 8px"></h3>
-    <div id="materialList"></div>
-    <div class="dlgadd">
-      <input id="newLibMaterialName" placeholder="New material name for this database" autocomplete="off">
-      <button id="btnAddLibMaterial">Add to list</button>
-    </div>
-    <p class="hint">This database's list is what Carvepath offers for a job. Removing a material
-    here also removes every tool's cutting data for it; the tools themselves stay.</p>
-  </div>
-  <div class="dlgbtns"><button id="btnMatDone">Done</button></div>
+  <div class="dlgbtns"><button class="btnDone">Done</button></div>
 </dialog>
 
 <div id="toasts"></div>
@@ -261,15 +299,15 @@ const fmt = (v) => { const s = Number(v).toFixed(3).replace(/\.?0+$/, ""); retur
 // state keeps the file name — that is what the API addresses databases by.
 const baseName = (n) => (n || "").replace(/\.json$/i, "");
 
+let section = "tools"; // tools | machines | materials
 let dbs = [];          // [{name, ok, tools, groups, error?}]
 let db = null;         // the loaded Library
 let dbName = null;
 let dbTag = null;      // the open database's version (ETag); sent with every change
 let selected = null;   // selected tool id
-let mode = "view";     // view (a tool, or none, is shown) | add
-let dirty = false;
+let mode = "view";     // view (a record of the section, or none, is shown) | add
+let dirty = false;     // unsaved edits in the section's editor: leaving a section asks, so only one has any
 let dbError = null;
-let renaming = false;   // the title is being edited in place
 
 // ------------------------------------------------------------------ api ----
 // Every change to the open database carries the version this page loaded (If-Match). When the
@@ -322,8 +360,8 @@ const groupOptionsHtml = (current) => {
   return names.map((n) => `<option value="${esc(n)}"${n === sel ? " selected" : ""}>${esc(n)}</option>`).join("");
 };
 
-// The editor is open: adding a tool, or showing one (which is always editable).
-const editing = () => mode === "add" || !!toolById(selected);
+// The editor is open: adding a record of the section, or showing one (which is always editable).
+const editing = () => mode === "add" || (section === "tools" ? !!toolById(selected) : section === "materials" ? !!matById(matSel) : !!machById(machSel));
 function markDirty() {
   if (editing() && !dirty) { dirty = true; updateSaveState(); }
 }
@@ -335,10 +373,73 @@ function confirmDiscard() {
   return !dirty || confirm("You have unsaved changes. Discard them?");
 }
 
+// ------------------------------------------------------------- sections ----
+const TITLES = { tools: "Tools", machines: "Machines", materials: "Materials" };
+
+// Show a section, asking first when the one being left has unsaved changes. Its file is read
+// again, since SolidCraft or the command line may have changed it. False: the user stayed.
+async function go(to) {
+  if (to !== section) {
+    if (!confirmDiscard()) return false;
+    dirty = false; mode = "view"; section = to;
+    history.replaceState(null, "", "#" + to);
+    await refreshSection();
+  }
+  return true;
+}
+async function refreshSection() {
+  renderAll();
+  if (section === "materials") await reloadMat();
+  else if (section === "machines") await reloadMach();
+  else if (dbName) await reload(selected);
+}
+
+// What both panes and the browser tab show for the section and what is open in it.
+function renderFrame() {
+  for (const b of document.querySelectorAll("#rail button")) {
+    if (b.dataset.section === section) b.setAttribute("aria-current", "page"); else b.removeAttribute("aria-current");
+  }
+  for (const p of document.querySelectorAll(".pane")) p.hidden = p.dataset.for !== section;
+  $("#app").dataset.pane = editing() ? "editor" : "list";
+  const open = section === "tools" ? baseName(dbName) : TITLES[section];
+  document.title = `${open || TITLES[section]} — CAMCarve Vault`;
+}
+
+// Replace a list's rows, keeping the keyboard on the row it was on.
+function fillList(el, html) {
+  const at = el.contains(document.activeElement) ? document.activeElement.dataset.id : null;
+  el.innerHTML = html;
+  if (at !== null) [...el.querySelectorAll(".trow")].find((b) => b.dataset.id === at)?.focus({ preventScroll: true });
+}
+
+// The main pane with a message and, maybe, buttons, in place of an editor.
+function showMessage(html) {
+  const main = $("#main");
+  main.oninput = null; main.onclick = null;
+  main.innerHTML = `<div class="center">${html}</div>`;
+}
+
+// Nothing in the folder at all: offer the starters SolidCraft gives, all three kinds.
+const nothingYet = () => !dbs.length && !matDb && !matError && !machDb && !machError;
+function showWelcome() {
+  showMessage(`<img src="/logo.svg" width="92" height="92" alt=""><h2>Welcome to CAMCarve Vault</h2>
+    <p>This folder is empty. Start with SolidCraft's starter tools, machines and materials, or make or open a tool database in Tools.</p>
+    <button id="btnStart" class="primary">Start with the starters</button>`);
+  $("#btnStart").addEventListener("click", async () => {
+    try {
+      await call("POST", "/api/materials/create", {});
+      await call("POST", "/api/machines/create", {});
+      const r = await call("POST", "/api/new", { name: "My tools", starter: true });
+      await Promise.all([refreshDbs(), reloadMat(), reloadMach()]);
+      await loadDb(r.name);
+      toast("Added the starter tools, machines and materials");
+    } catch (e) { toast(String(e.message || e), true); await Promise.all([refreshDbs(), reloadMat(), reloadMach()]); renderAll(); }
+  });
+}
+
 async function refreshDbs() {
   dbs = (await call("GET", "/api/dbs")).dbs;
-  $("#btnDelDb").disabled = !dbName;
-  $("#btnCloseDb").disabled = !dbName;
+  renderPicker();
 }
 
 async function loadDb(name) {
@@ -361,47 +462,17 @@ function closeDb() {
   renderAll();
 }
 
-// The pencil by the title turns the name into an editable field right in the top bar — no
-// dialog. Enter or a click away saves, Escape cancels. Only the file name changes, so unsaved
-// tool edits are untouched.
-function startRename() {
-  if (!dbName || renaming) return;
-  renaming = true;
-  $("#dbTitle").hidden = true;
-  $("#dbSub").hidden = true;
-  $("#btnRenameDb").hidden = true;
-  const input = $("#dbRename");
-  input.hidden = false;
-  input.value = baseName(dbName);
-  sizeRenameInput();
-  input.focus();
-  input.select();
-}
-
-// Size the field to the text so it reads as part of the title rather than as a form input.
-function sizeRenameInput() {
-  const input = $("#dbRename");
-  input.size = Math.max(8, input.value.length + 1);
-}
-
-function endRename(commit) {
-  if (!renaming) return;
-  renaming = false;
-  const input = $("#dbRename");
-  const name = input.value.trim();
-  input.hidden = true;
-  $("#dbTitle").hidden = false;
-  $("#dbSub").hidden = false;
-  renderTopbar();
-  if (commit && name && name !== baseName(dbName)) applyRename(name);
-}
-
-async function applyRename(name) {
+async function renameDb() {
+  if (!dbName) return;
   const was = dbName;
+  const name = (prompt("New name for this tool database:", baseName(was)) || "").trim();
+  if (!name || name === baseName(was)) return;
+  // Only the file name changes, so unsaved tool edits are untouched.
   try {
     const r = await call("POST", `${dbUrl(was)}/rename`, { name });
-    if (dbName === was) { dbName = r.name; renderAll(); } // the db may have been closed meanwhile
+    dbName = r.name;
     await refreshDbs();
+    renderFrame();
     toast(`Renamed to ${baseName(r.name)}`);
   } catch (e) { toast(String(e.message || e), true); }
 }
@@ -414,22 +485,24 @@ async function reload(keepId) {
 }
 
 function renderAll() {
-  renderTopbar(); renderToolList(); renderEditor();
+  renderFrame();
+  renderPicker(); renderToolList(); renderMatWarn(); renderMatDbList(); renderMachList();
+  renderEditor();
   $("#materials").innerHTML = (db?.materials || []).map((m) => `<option value="${esc(m)}">`).join("");
   $("#machines").innerHTML = (db?.machines || []).map((m) => `<option value="${esc(m)}">`).join("");
 }
 
-// The open database's name is the title across the top, mirrored in the browser tab.
-function renderTopbar() {
-  const sub = db ? `(${toolCount()} ${toolCount() === 1 ? "tool" : "tools"} · ${db.groups.length} ${db.groups.length === 1 ? "tool group" : "tool groups"})`
-    : dbError ? "(couldn't open)"
-    : dbName ? "(loading…)"
-    : "";
-  $("#dbTitle").textContent = baseName(dbName) || "No database open";
-  $("#dbSub").textContent = sub;
-  $("#btnRenameDb").hidden = !dbName || renaming;
-  $("#btnCloseDb").disabled = !dbName;
-  document.title = dbName ? `${baseName(dbName)} — CAMCarve Vault` : "CAMCarve Vault — Tools, machines and materials";
+// The tool database picker, and what the open one holds.
+function renderPicker() {
+  const names = dbs.map((d) => d.name);
+  if (dbName && !names.includes(dbName)) names.push(dbName);
+  const broken = new Set(dbs.filter((d) => !d.ok).map((d) => d.name));
+  $("#dbPick").innerHTML = `<option value="">— none open —</option>` +
+    names.map((n) => `<option value="${esc(n)}"${n === dbName ? " selected" : ""}>${esc(baseName(n))}${broken.has(n) ? " (can't be read)" : ""}</option>`).join("");
+  $("#dbSub").textContent = db ? `${toolCount()} ${toolCount() === 1 ? "tool" : "tools"} in ${db.groups.length} ${db.groups.length === 1 ? "group" : "groups"}`
+    : dbError ? "Couldn't open it" : dbName ? "Loading…" : "";
+  for (const b of ["#btnRenameDb", "#btnCloseDb", "#btnDelDb"]) $(b).disabled = !dbName;
+  for (const b of ["#btnAddTool", "#btnGroups", "#btnLibMaterials"]) $(b).disabled = !db;
 }
 
 // ------------------------------------------------------------- tool list ----
@@ -447,14 +520,14 @@ function renderToolList() {
     html += `<div class="ghead">${esc(g.name)}<span>${tools.length}</span></div>`;
     for (const t of tools) {
       const num = t.numbers.length ? t.numbers[0].number : "–";
-      html += `<div class="trow${t.id === selected ? " sel" : ""}" data-id="${esc(t.id)}">
+      html += `<button class="trow${t.id === selected ? " sel" : ""}" data-id="${esc(t.id)}"${t.id === selected ? ' aria-current="true"' : ""}>
         <span class="tnum">${num}</span>
         <span class="tname">${esc(t.name)}</span>
         <span class="tkind">${kindLabel(t.geometry.kind)} · ${fmt(t.geometry.diameter)} mm</span>
-      </div>`;
+      </button>`;
     }
   }
-  list.innerHTML = html || `<div class="center" style="height:auto;padding:30px 16px">No tools${q ? " match" : " yet"}.</div>`;
+  fillList(list, html || `<div class="center" style="height:auto;padding:30px 16px">No tools${q ? " match" : " yet"}.</div>`);
 }
 
 // ---------------------------------------------------------------- editor ----
@@ -464,30 +537,25 @@ function blankTool() {
     cutting: [], numbers: [] };
 }
 
+// The section's editor, or what to do when nothing is open in it.
 function renderEditor() {
-  const main = $("#main");
-  if (!dbName) {
-    main.innerHTML = `<div class="center"><img src="/logo.svg" width="92" height="92" alt="">
-      <h2>No database open</h2>
-      <p>Use Open… at the top to pick a database file, or create one with ＋.</p></div>`;
-    return;
-  }
-  if (dbError) {
-    main.innerHTML = `<div class="center"><h2>Can't open ${esc(dbName)}</h2><p>${esc(dbError)}</p></div>`;
-    return;
-  }
-  if (!db) {
-    main.innerHTML = `<div class="center"><h2>Loading…</h2></div>`;
-    return;
-  }
-  if (mode === "add") { main.innerHTML = editorHtml(blankTool(), ""); bindEditor(); return; }
-  const t = toolById(selected);
+  renderFrame();
+  if (nothingYet() && mode !== "add") showWelcome();
+  else if (section === "materials") renderMatEditor();
+  else if (section === "machines") renderMachine();
+  else renderToolEditor();
+}
+
+function renderToolEditor() {
+  if (!dbName) { showMessage(`<h2>No tool database open</h2><p>Pick one from the list at the left, open a file, or make a new one.</p>`); return; }
+  if (dbError) { showMessage(`<h2>Can't open ${esc(dbName)}</h2><p>${esc(dbError)}</p>`); return; }
+  if (!db) { showMessage(`<h2>Loading…</h2>`); return; }
+  const t = mode === "add" ? blankTool() : toolById(selected);
   if (!t) {
-    main.innerHTML = `<div class="center"><h2>${toolCount() ? "Pick a tool" : "No tools yet"}</h2>
-      <p>${toolCount() ? "Choose one from the list." : "Add your first with ＋ Add Tool."}</p></div>`;
+    showMessage(toolCount() ? `<h2>Pick a tool</h2><p>Choose one from the list.</p>` : `<h2>No tools yet</h2><p>Add your first with ＋ Add tool.</p>`);
     return;
   }
-  main.innerHTML = editorHtml(t, groupOfTool(selected));
+  $("#main").innerHTML = editorHtml(t, mode === "add" ? "" : groupOfTool(selected));
   bindEditor();
 }
 
@@ -501,17 +569,7 @@ function editorHtml(t, groupName) {
   const numRows = t.numbers.length
     ? t.numbers.map((n) => numRowHtml(n)).join("")
     : `<div class="none">No tool numbers yet.</div>`;
-  return `
-  <div class="edhead">
-    <input id="f-name" class="titleinput" placeholder="Tool name" value="${esc(t.name)}" autocomplete="off">
-    <div class="edactions">
-      <span id="savestate">${isAdd ? "" : "✓ saved"}</span>
-      ${isAdd ? `<button id="btnCancel">Cancel</button>` : ""}
-      ${isAdd ? "" : `<button id="btnDup" title="Copy this tool under a new name">Duplicate</button>
-      <button id="btnDel" class="danger" title="Delete this tool">Delete</button>`}
-      <button id="btnSave" class="primary">${isAdd ? "Add tool" : "Save"}</button>
-    </div>
-  </div>
+  return headHtml(t.name, "tool", isAdd) + `
   <div class="edbody">
     <section>
       <h3>Geometry</h3>
@@ -597,11 +655,7 @@ function numRowHtml(n) {
 
 function bindEditor() {
   const body = $("#main");
-  body.oninput = markDirty;
-  $("#btnSave")?.addEventListener("click", save);
-  $("#btnCancel")?.addEventListener("click", () => { mode = "view"; selected = null; dirty = false; renderAll(); });
-  $("#btnDel")?.addEventListener("click", deleteTool);
-  $("#btnDup")?.addEventListener("click", duplicateTool);
+  bindHead({ save, copy: duplicateTool, del: deleteTool });
   $("#btnAddCut")?.addEventListener("click", () => {
     $("#cutRows .none")?.remove();
     // A new laser row starts at the host's starter figures — full power, air on, two passes —
@@ -759,7 +813,7 @@ async function duplicateTool() {
   } catch (e) { if (!(await onConflict(e))) toast(String(e.message || e), true); }
 }
 
-// -------------------------------------------------------------- setup ----
+// ------------------------------------------------------------- groups ----
 const UNGROUPED = "Ungrouped"; // ops::DEFAULT_GROUP — where a removed group's tools land
 
 function renderGroups() {
@@ -820,7 +874,7 @@ const materialUses = (name) => {
 };
 const rowsWord = (n) => `${n} cutting data ${n === 1 ? "row" : "rows"}`;
 
-// ------------------------------------------------- materials manager ----
+// ---------------------------------------------------------- materials ----
 // The folder's materials.json — the material database SolidCraft's routing keeps per user — under
 // the same ETag/409 discipline as the tool editor. The host holds no lock on the file, so every
 // save carries the version this page loaded and is refused when the file moved on (the CLI,
@@ -829,9 +883,10 @@ const rowsWord = (n) => `${n} cutting data ${n === 1 ? "row" : "rows"}`;
 let matDb = null;      // the folder's material database, or null when the folder has none
 let matTag = null;     // its ETag; sent with every change
 let matSel = null;     // the material being edited, by id
-let matDirty = false;
+let matError = null;   // why the file can't be read, when it can't
 let matReport = null;  // the folder's coherence report: usage counts and the warnings
 
+const matById = (id) => (matDb && id && matDb.materials.find((m) => m.id === id)) || null;
 const MAT_CATEGORIES = ["wood", "plastic", "metal", "foam", "composite", "other"];
 const LASER_ANSWERS = [["unknown", "Not known — check with the maker first"], ["yes", "Yes"], ["no", "No"]];
 
@@ -863,115 +918,147 @@ function parseThickness(entry) {
   return value * scale;
 }
 
-async function reloadMat() {
+async function reloadMat(keepId) {
+  let db = null, tag = null, error = null, report = null;
   try {
     const r = await api("GET", "/api/materials");
-    matDb = r.data; matTag = r.tag;
+    db = r.data; tag = r.tag;
+    try { report = await call("GET", "/api/coherence"); } catch { /* the list still shows, without counts */ }
   } catch (e) {
-    if (e.status !== 404) throw e;
-    matDb = null; matTag = null;
+    if (e.status !== 404) error = String(e.message || e);
   }
-  matReport = null;
-  if (matDb) {
-    try { matReport = await call("GET", "/api/coherence"); } catch { matReport = null; }
-  }
-  // The form is about to show the file, so nothing here counts as unsaved.
-  matDirty = false;
-  renderMatStatus();
-  renderMatWarn();
-  renderMatDbList();
-  renderMatForm();
-  renderMaterials();
-}
-
-async function renderMaterialsDlg() {
-  matSel = null; matDirty = false;
-  try {
-    await reloadMat();
-  } catch (e) {
-    toast(String(e.message || e), true);
-  }
-}
-
-function renderMatStatus() {
-  const el = $("#matStatus");
-  if (!matDb) {
-    el.innerHTML = `<div class="none">This folder has no materials.json yet.
-      <button id="btnMatCreate" class="primary">Create with the starter set</button>
-      <span class="hint"> A new material database is never empty — SolidCraft never re-seeds a file that is there.</span></div>`;
-    $("#btnMatCreate").addEventListener("click", createMatDb);
-    return;
-  }
-  const n = matDb.materials.length;
-  el.innerHTML = `<div class="none">materials.json — ${n} ${n === 1 ? "material" : "materials"}.
-    <button id="btnMatRestore">Restore missing starters</button></div>`;
-  $("#btnMatRestore").addEventListener("click", restoreMatStarters);
+  matDb = db; matTag = tag; matError = error; matReport = report;
+  if (keepId !== undefined) matSel = keepId;
+  if (section !== "materials") return;
+  // The editor is about to show the file, so nothing here counts as unsaved.
+  dirty = false;
+  renderMatWarn(); renderMatDbList(); renderEditor();
 }
 
 function renderMatWarn() {
   const el = $("#matWarn");
-  // No tool database beside the file — as in SolidCraft's data folder, which keeps its
-  // materials.json beside the tool-libraries folder, not inside it: there is nothing to count
-  // the materials against, and calling every material unused would say nothing true.
-  if (matReport && matReport.dbs === 0) {
-    el.hidden = false;
-    el.innerHTML = `<summary>No tool databases in this folder — nothing here counts the materials' cutting data</summary>`;
-    return;
-  }
   const warnings = matReport?.warnings || [];
-  if (!warnings.length) { el.hidden = true; el.innerHTML = ""; return; }
+  // No tool database here: there is nothing to count the materials against, and calling every
+  // material unused would say nothing true.
+  if (!matReport || matReport.dbs === 0 || !warnings.length) { el.hidden = true; el.innerHTML = ""; return; }
   el.hidden = false;
   el.innerHTML = `<summary>${warnings.length} ${warnings.length === 1 ? "thing" : "things"} worth fixing between the folder's files</summary>
     <ul>${warnings.map((w) => `<li>${esc(w)}</li>`).join("")}</ul>`;
 }
 
+const cap = (s) => s.charAt(0).toUpperCase() + s.slice(1);
 function renderMatDbList() {
-  const el = $("#matDbList");
-  if (!matDb) { el.innerHTML = ""; return; }
-  el.innerHTML = matDb.materials.map((m) => {
-    const u = matReport?.usage?.find((x) => x.id === m.id);
-    const like = m.cuts_like ? (matDb.materials.find((x) => x.id === m.cuts_like) || {}).name : "";
-    return `<div class="grow matrow${m.id === matSel ? " sel" : ""}" data-id="${esc(m.id)}">
-      <span class="gname">${esc(m.name)}</span>
-      <span class="gcount">${esc(m.category)}${like ? ` · cuts like ${esc(like)}` : ""}${u && u.rows ? ` · ${rowsWord(u.rows)}` : ""}</span>
-      <button class="rowdel matcopy" title="Copy this material">⧉</button>
-      <button class="rowdel matdel" title="Remove from the database, and from the tool databases here">✕</button>
-    </div>`;
-  }).join("") || `<div class="none">No materials in the database.</div>`;
+  for (const b of ["#btnAddMaterial", "#btnMatRestore"]) $(b).disabled = !matDb;
+  if (!matDb) { $("#matDbList").innerHTML = ""; return; }
+  const q = $("#matSearch").value.trim().toLowerCase(), only = $("#matFilter").value;
+  let html = "";
+  for (const c of MAT_CATEGORIES) {
+    if (only && only !== c) continue;
+    const found = matDb.materials.filter((m) => m.category === c && (!q || [m.name, ...(m.other_names || []), m.notes || ""].join(" ").toLowerCase().includes(q)));
+    if (!found.length) continue;
+    html += `<div class="ghead">${cap(c)}<span>${found.length}</span></div>`;
+    for (const m of found) {
+      const u = matReport?.dbs ? matReport.usage?.find((x) => x.id === m.id) : null;
+      const like = matById(m.cuts_like);
+      const facts = [like && `cuts like ${like.name}`, u && (u.tools ? `${u.tools} ${u.tools === 1 ? "tool" : "tools"}` : "no cutting data"), m.warning && "⚠ warning"];
+      html += `<button class="trow plain${m.id === matSel ? " sel" : ""}" data-id="${esc(m.id)}"${m.id === matSel ? ' aria-current="true"' : ""}>
+        <span class="tname">${esc(m.name)}</span><span class="tkind">${esc(facts.filter(Boolean).join(" · ") || cap(c))}</span></button>`;
+    }
+  }
+  fillList($("#matDbList"), html || `<div class="center" style="height:auto;padding:30px 16px">No materials${q || only ? " match" : " yet"}.</div>`);
 }
 
-function renderMatForm() {
-  const el = $("#matForm");
-  const m = matDb?.materials.find((x) => x.id === matSel);
-  if (!m) { el.hidden = true; el.innerHTML = ""; return; }
-  el.hidden = false;
+function renderMatEditor() {
+  if (matError) { showMessage(`<h2>Can't read the materials</h2><p>${esc(matError)}</p>`); return; }
+  if (!matDb) {
+    showMessage(`<h2>No materials yet</h2><p>A new material database starts with SolidCraft's starter materials.</p>
+      <button id="btnMatCreate" class="primary">Create with the starters</button>`);
+    $("#btnMatCreate").addEventListener("click", createMatDb);
+    return;
+  }
+  const isAdd = mode === "add";
+  const m = isAdd ? { id: "", name: "", category: "other", laser: "unknown" } : matById(matSel);
+  if (!m) { showMessage(`<h2>Pick a material</h2><p>Choose one from the list.</p>`); return; }
   const likeOpts = [`<option value="">— cuts like nothing —</option>`]
     .concat(matDb.materials.filter((x) => x.id !== m.id)
       .map((x) => `<option value="${esc(x.id)}"${x.id === m.cuts_like ? " selected" : ""}>${esc(x.name)}</option>`));
-  el.innerHTML = `
-    <div class="matgrid">
-      <label>Name<input id="mf-name" value="${esc(m.name)}" autocomplete="off"></label>
-      <label>Category<select id="mf-category">${MAT_CATEGORIES.map((c) => `<option value="${c}"${c === m.category ? " selected" : ""}>${c}</option>`).join("")}</select></label>
-      <label>Other names<span class="hint">semicolon-separated, so a name may hold a comma; any of them finds it</span><input id="mf-othernames" value="${esc((m.other_names || []).join("; "))}" autocomplete="off"></label>
-      <label>Thicknesses (mm)<span class="hint">comma-separated: 19, 3/4in, 12.7mm, 0.75in — inches are kept as mm</span><input id="mf-thicknesses" value="${esc((m.thicknesses || []).map(fmt).join(", "))}" autocomplete="off"></label>
-      <label>Laser<select id="mf-laser">${LASER_ANSWERS.map(([v, l]) => `<option value="${v}"${(m.laser || "unknown") === v ? " selected" : ""}>${l}</option>`).join("")}</select></label>
-      <label>Cuts like<select id="mf-cutslike">${likeOpts.join("")}</select></label>
-      <label style="grid-column: 1 / -1">Notes<textarea id="mf-notes" rows="2">${esc(m.notes || "")}</textarea></label>
-      <label style="grid-column: 1 / -1">Warning<span class="hint">a hazard to show when it is picked</span><textarea id="mf-warning" rows="2">${esc(m.warning || "")}</textarea></label>
+  const main = $("#main");
+  main.innerHTML = headHtml(m.name, "material", isAdd) + `
+  <div class="edbody">
+    <section>
+      <h3>Details</h3>
+      <div class="frow single"><label class="f">Category<select id="mf-category">${MAT_CATEGORIES.map((c) => `<option value="${c}"${c === m.category ? " selected" : ""}>${cap(c)}</option>`).join("")}</select></label></div>
+      <div class="frow single"><label class="f">Other names<span class="hint">semicolon-separated, so a name may hold a comma; any of them finds it</span><input id="mf-othernames" value="${esc((m.other_names || []).join("; "))}" autocomplete="off"></label></div>
+      <div class="frow single"><label class="f">Thicknesses (mm)<span class="hint">comma-separated: 19, 3/4in, 12.7mm, 0.75in — inches are kept as mm</span><input id="mf-thicknesses" value="${esc((m.thicknesses || []).map(fmt).join(", "))}" autocomplete="off"></label></div>
+      <div class="frow single"><label class="f">Notes<textarea id="mf-notes" rows="3">${esc(m.notes || "")}</textarea></label></div>
+    </section>
+    <section>
+      <h3>Safety and laser</h3>
+      <div class="frow single"><label class="f">Warning<span class="hint">a hazard to show when it is picked</span><textarea id="mf-warning" rows="3">${esc(m.warning || "")}</textarea></label></div>
+      <div class="frow single"><label class="f">May a laser cut it?<select id="mf-laser">${LASER_ANSWERS.map(([v, l]) => `<option value="${v}"${(m.laser || "unknown") === v ? " selected" : ""}>${l}</option>`).join("")}</select></label></div>
+      <div class="frow single"><label class="f">Cuts like<span class="hint">the material whose cutting data serves when a tool has none for this one</span><select id="mf-cutslike">${likeOpts.join("")}</select></label></div>
+    </section>
+    ${isAdd ? "" : `<section class="wide"><h3>Cutting data across the tools</h3><div id="matUses" class="none">Loading…</div></section>`}
+  </div>`;
+  bindHead({ save: saveMaterial, copy: copyMat, del: deleteMat });
+  if (!isAdd) showMatUses(m);
+}
+
+// The heading every section's editor has: the record's name, and what can be done with it.
+function headHtml(name, what, isAdd) {
+  return `<div class="edhead">
+    <input id="f-name" class="titleinput" placeholder="${cap(what)} name" aria-label="${cap(what)} name" value="${esc(name)}" autocomplete="off">
+    <div class="edactions">
+      <span id="savestate">${isAdd ? "" : "✓ saved"}</span>
+      ${isAdd ? `<button id="btnCancel">Cancel</button>` : `<button id="btnDup" title="Copy this ${what} under a new name">Duplicate</button>
+      <button id="btnDel" class="danger" title="Delete this ${what}">Delete</button>`}
+      <button id="btnSave" class="primary">${isAdd ? `Add ${what}` : "Save"}</button>
     </div>
-    <div class="dlgbtns">
-      <span class="matsave${matDirty ? " dirty" : ""}" id="matSaveState">${matDirty ? "● unsaved changes" : "✓ saved"}</span>
-      <button id="btnMatCancel">Cancel</button>
-      <button id="btnMatSave" class="primary">Save material</button>
-    </div>`;
-  el.oninput = () => {
-    if (matDirty) return;
-    matDirty = true;
-    const s = $("#matSaveState");
-    if (s) { s.textContent = "● unsaved changes"; s.classList.add("dirty"); }
-  };
-  $("#btnMatSave").addEventListener("click", saveMaterial);
-  $("#btnMatCancel").addEventListener("click", () => { matSel = null; matDirty = false; renderMatDbList(); renderMatForm(); });
+  </div>`;
+}
+function bindHead({ save, copy, del }) {
+  const main = $("#main");
+  main.oninput = markDirty;
+  // A row of a table of tools opens its tool.
+  main.onclick = (e) => { const b = e.target.closest("[data-tool]"); if (b) openTool(b.dataset.db, b.dataset.tool); };
+  $("#btnSave").addEventListener("click", save);
+  $("#btnCancel")?.addEventListener("click", closeEditor);
+  $("#btnDup")?.addEventListener("click", copy);
+  $("#btnDel")?.addEventListener("click", del);
+}
+
+// Leave the editor for the list, dropping what is in it: the caller has asked.
+function closeEditor() {
+  mode = "view"; dirty = false;
+  if (section === "materials") matSel = null; else if (section === "machines") machSel = null; else selected = null;
+  renderAll();
+}
+
+async function openTool(name, id) {
+  if (!(await go("tools"))) return;
+  if (dbName !== name) await loadDb(name);
+  if (!toolById(id)) return;
+  selected = id;
+  renderAll();
+}
+
+// A cutting row in words: a laser's by its power and passes, a cutter's by its speeds.
+const cutWords = (kind, c) => kind === "laser"
+  ? `${fmt(c.power_pct || 0)} % power · ${fmt(c.feed)} mm/min · ${c.passes || 1} ${c.passes === 1 ? "pass" : "passes"}${c.air_assist ? " · air" : ""}`
+  : `${fmt(c.rpm)} rpm · ${fmt(c.feed)} mm/min · ${fmt(c.pass_depth)} mm deep`;
+
+async function showMatUses(m) {
+  let html;
+  try {
+    const { rows } = await call("GET", `/api/materials/uses/${enc(m.id)}`);
+    const like = matById(m.cuts_like);
+    html = rows.length ? `<table class="uses"><thead><tr><th>Tool</th><th>Machine</th><th>Settings</th><th>Database</th></tr></thead><tbody>${rows.map((r) => `
+      <tr><td><button class="link" data-db="${esc(r.db)}" data-tool="${esc(r.tool_id)}">${esc(r.tool)}</button></td>
+      <td>${esc(r.cutting.machine || "any")}</td><td>${esc(cutWords(r.kind, r.cutting))}</td><td>${esc(baseName(r.db))}</td></tr>`).join("")}</tbody></table>`
+      : `<div class="none">No tool has cutting data for ${esc(m.name)}.</div>`;
+    if (like) html += `<p class="sub">A tool with none here uses its data for ${esc(like.name)}.</p>`;
+  } catch (e) { html = `<div class="none">${esc(e.message || e)}</div>`; }
+  if (section === "materials" && matSel === m.id && $("#matUses")) { $("#matUses").className = ""; $("#matUses").innerHTML = html; }
 }
 
 // The thickness field shows each number rounded to three decimals, and a save must not let that
@@ -979,7 +1066,7 @@ function renderMatForm() {
 // numbers keeps the file's number, and only text the form never showed is parsed. A field left
 // untouched sends the file's own numbers exactly as they are.
 function thicknessesFromField() {
-  const orig = (matDb?.materials.find((x) => x.id === matSel)?.thicknesses) || [];
+  const orig = (mode === "add" ? null : matById(matSel)?.thicknesses) || [];
   const text = $("#mf-thicknesses").value;
   if (text === orig.map(fmt).join(", ")) return orig;
   const shown = new Map(orig.map((v) => [fmt(v), v]));
@@ -989,7 +1076,7 @@ function thicknessesFromField() {
 function collectMatSpec() {
   const cutsLike = $("#mf-cutslike").value;
   return {
-    name: $("#mf-name").value.trim(),
+    name: $("#f-name").value.trim(),
     category: $("#mf-category").value,
     other_names: $("#mf-othernames").value.split(";").map((s) => s.trim()).filter(Boolean),
     thicknesses: thicknessesFromField(),
@@ -1004,12 +1091,18 @@ function collectMatSpec() {
 async function saveMaterial() {
   let spec;
   try { spec = collectMatSpec(); } catch (e) { toast(String(e.message || e), true); return; }
-  if (!spec.name) { toast("A material needs a name — the Name field is empty.", true); return; }
+  if (!spec.name) { toast("A material needs a name.", true); return; }
   try {
-    await api("PUT", "/api/materials/material", { id: matSel, spec }, matTag);
-    matDirty = false;
-    await reloadMat();
-    toast("Saved");
+    if (mode === "add") {
+      const r = await api("POST", "/api/materials/add", { spec }, matTag);
+      mode = "view";
+      await reloadMat(r.data.id);
+      toast(`Added ${spec.name}`);
+    } else {
+      await api("PUT", "/api/materials/material", { id: matSel, spec }, matTag);
+      await reloadMat();
+      toast("Saved");
+    }
   } catch (e) { if (!(await onMatConflict(e))) toast(String(e.message || e), true); }
 }
 
@@ -1017,62 +1110,33 @@ async function saveMaterial() {
 // version is offered rather than overwritten.
 async function onMatConflict(e) {
   if (e.status !== 409) return false;
-  const lose = matDirty ? " Your unsaved edits here will be lost." : "";
+  const lose = dirty ? " Your unsaved edits here will be lost." : "";
   if (confirm(`${e.message}\n\nLoad the current version now?${lose}`)) {
-    matDirty = false;
+    dirty = false; mode = "view";
     await reloadMat();
   }
   return true;
 }
 
-// The materials manager's guard, as the tool editor's confirmDiscard: unsaved edits are lost
-// only after a yes — every flow below ends in reloadMat, which renders the file as it is.
-function confirmMatDiscard() {
-  return !matDirty || confirm("You have unsaved changes to a material. Discard them?");
-}
-
-async function addMatToDb() {
-  const name = $("#newMaterialName").value.trim();
-  if (!name) { toast("Give the material a name.", true); return; }
-  if (!matDb) return;
-  if (!confirmMatDiscard()) return;
-  try {
-    await api("POST", "/api/materials/add", { spec: { name } }, matTag);
-    $("#newMaterialName").value = "";
-    await reloadMat();
-    toast(`Added material ${name}`);
-  } catch (e) { if (!(await onMatConflict(e))) toast(String(e.message || e), true); }
-}
-
-async function copyMat(row) {
-  const id = row.dataset.id;
-  const m = matDb.materials.find((x) => x.id === id);
-  if (!m) return;
+async function copyMat() {
+  const m = matById(matSel);
+  if (!m || !confirmDiscard()) return;
   const name = prompt("Name for the copy:", `${m.name} copy`);
   if (name === null) return;
-  if (!confirmMatDiscard()) return;
   try {
-    const r = await api("POST", "/api/materials/copy", { id, name: name.trim() || undefined }, matTag);
-    await reloadMat();
-    matSel = r.data.id;
-    renderMatDbList(); renderMatForm();
-    toast(`Copied as ${r.data.id}`);
+    const r = await api("POST", "/api/materials/copy", { id: m.id, name: name.trim() || undefined }, matTag);
+    await reloadMat(r.data.id);
+    toast(`Copied as ${matById(r.data.id)?.name}`);
   } catch (e) { if (!(await onMatConflict(e))) toast(String(e.message || e), true); }
 }
 
-async function deleteMat(row) {
-  const id = row.dataset.id;
-  const m = matDb.materials.find((x) => x.id === id);
+async function deleteMat() {
+  const m = matById(matSel);
   if (!m) return;
   if (!confirm(`Remove material '${m.name}'? It leaves materials.json, and its cutting rows and list entries go with it in every tool database of this folder. This cannot be undone.`)) return;
-  if (!confirmMatDiscard()) return;
-  // The delete rewrites the open tool database too, and the page reloads it after — so unsaved
-  // tool edits are asked for first, rather than lost by a delete they never asked for.
-  if (dbName && dirty && !confirm(`The delete also rewrites ${baseName(dbName)}. The unsaved edits in the tool editor will be lost. Continue?`)) return;
   try {
-    const r = await api("POST", "/api/materials/delete", { id }, matTag);
-    await reloadMat();
-    if (dbName) await reload(selected);
+    const r = await api("POST", "/api/materials/delete", { id: m.id }, matTag);
+    await reloadMat(null);
     const touched = (r.data.dbs || []).length;
     toast(r.data.rows > 0 ? `Removed ${m.name} — ${rowsWord(r.data.rows)} deleted in ${touched} ${touched === 1 ? "file" : "files"}` : `Removed ${m.name}`);
     if ((r.data.unlinked || []).length) toast(`No longer cut like: ${r.data.unlinked.join(", ")}`, false, 8000);
@@ -1088,7 +1152,7 @@ async function createMatDb() {
 }
 
 async function restoreMatStarters() {
-  if (!confirmMatDiscard()) return;
+  if (!confirmDiscard()) return;
   try {
     const r = await api("POST", "/api/materials/restore-starters", {}, matTag);
     await reloadMat();
@@ -1100,10 +1164,7 @@ async function restoreMatStarters() {
 
 // The open database's own material list — Carvepath's interface, kept as it was.
 function renderMaterials() {
-  const sec = $("#libMatSection");
-  if (!db) { sec.hidden = true; return; }
-  sec.hidden = false;
-  $("#libMatHead").textContent = `${baseName(dbName)}'s material list — what Carvepath offers`;
+  $("#libMatHead").textContent = `${baseName(dbName)}'s material list`;
   $("#materialList").innerHTML = (db.materials || []).map((m) => `
     <div class="grow" data-name="${esc(m)}">
       <span class="gname">${esc(m)}</span>
@@ -1143,6 +1204,53 @@ async function removeMaterial(row) {
   } catch (e) { if (!(await onConflict(e))) toast(String(e.message || e), true); }
 }
 
+// ----------------------------------------------------------- machines ----
+// The folder's machines.json, SolidCraft's machine library.
+let machDb = null;     // the library, or null when the folder has none
+let machError = null;  // why the file can't be read, when it can't
+let machSel = null;    // the machine shown, by id
+const machById = (id) => (machDb && id && machDb.machines.find((m) => m.id === id)) || null;
+const CONTROLLERS = { grbl: "GRBL", mach: "Mach", masso: "Masso", linux_cnc: "LinuxCNC", marlin: "Marlin" };
+const machHas = (m) => [m.spindle && "Spindle", m.laser && "Laser"].filter(Boolean).join(" and ");
+
+async function reloadMach(keepId) {
+  let db = null, error = null;
+  try { db = (await api("GET", "/api/machines")).data; } catch (e) { if (e.status !== 404) error = String(e.message || e); }
+  machDb = db; machError = error;
+  if (keepId !== undefined) machSel = keepId;
+  if (section !== "machines") return;
+  dirty = false;
+  renderMachList(); renderEditor();
+}
+
+function renderMachList() {
+  if (!machDb) { $("#machList").innerHTML = ""; return; }
+  const q = $("#machSearch").value.trim().toLowerCase();
+  const found = machDb.machines.filter((m) => !q || `${m.name} ${m.notes || ""} ${CONTROLLERS[m.dialect]}`.toLowerCase().includes(q));
+  fillList($("#machList"), found.map((m) => `<button class="trow plain${m.id === machSel ? " sel" : ""}" data-id="${esc(m.id)}"${m.id === machSel ? ' aria-current="true"' : ""}>
+    <span class="tname">${esc(m.name)}</span><span class="tkind">${machHas(m)} · ${CONTROLLERS[m.dialect]}</span></button>`).join("")
+    || `<div class="center" style="height:auto;padding:30px 16px">No machines${q ? " match" : " yet"}.</div>`);
+}
+
+function renderMachine() {
+  if (machError) { showMessage(`<h2>Can't read the machines</h2><p>${esc(machError)}</p>`); return; }
+  if (!machDb) {
+    showMessage(`<h2>No machines yet</h2><p>A new machine library starts with SolidCraft's starter machines, a router and a laser.</p>
+      <button id="btnMachCreate" class="primary">Create with the starters</button>`);
+    $("#btnMachCreate").addEventListener("click", async () => {
+      try { await call("POST", "/api/machines/create", {}); await reloadMach(); toast("Added the starter machines"); } catch (e) { toast(String(e.message || e), true); }
+    });
+    return;
+  }
+  const m = machById(machSel);
+  if (!m) { showMessage(`<h2>Pick a machine</h2><p>Choose one from the list.</p>`); return; }
+  const main = $("#main");
+  main.oninput = null; main.onclick = null;
+  const facts = [["Has", machHas(m)], ["Controller", CONTROLLERS[m.dialect]], ["Tool database", m.library || "Not set"], ["Notes", m.notes || "—"]];
+  main.innerHTML = `<div class="edhead"><h2 style="margin:0">${esc(m.name)}</h2></div><div class="edbody"><section class="wide"><h3>This machine</h3>
+    <dl class="facts">${facts.map(([k, v]) => `<dt>${k}</dt><dd>${esc(v)}</dd>`).join("")}</dl></section></div>`;
+}
+
 // Bytes to base64, in chunks: one String.fromCharCode call per byte overflows the stack.
 function toBase64(bytes) {
   let bin = "";
@@ -1179,14 +1287,32 @@ $("#fileOpen").addEventListener("change", async () => {
   } catch (e) { toast(String(e.message || e), true); }
 });
 $("#btnCloseDb").addEventListener("click", closeDb);
-$("#btnRenameDb").addEventListener("click", startRename);
-const renameInput = $("#dbRename");
-renameInput.addEventListener("keydown", (e) => {
-  if (e.key === "Enter") { e.preventDefault(); endRename(true); }
-  else if (e.key === "Escape") { e.preventDefault(); endRename(false); }
+$("#btnRenameDb").addEventListener("click", renameDb);
+$("#dbPick").addEventListener("change", async () => {
+  const name = $("#dbPick").value;
+  if (name) await loadDb(name); else closeDb();
+  renderPicker(); // back to the open one when the user kept their unsaved changes
 });
-renameInput.addEventListener("input", sizeRenameInput);
-renameInput.addEventListener("blur", () => endRename(true));
+$("#rail").addEventListener("click", (e) => { const b = e.target.closest("button"); if (b) go(b.dataset.section); });
+$("#btnBack").addEventListener("click", () => { if (confirmDiscard()) closeEditor(); });
+// The arrow keys walk the rail and the lists; from a search box, Down goes to the list.
+function arrows(box, item) {
+  box.addEventListener("keydown", (e) => {
+    const step = { ArrowDown: 1, ArrowUp: -1, ArrowRight: item === ".trow" ? 0 : 1, ArrowLeft: item === ".trow" ? 0 : -1 }[e.key];
+    const all = [...box.querySelectorAll(item)];
+    const at = all.indexOf(document.activeElement);
+    const to = e.key === "Home" ? 0 : e.key === "End" ? all.length - 1 : step ? at + step : -1;
+    if (at < 0 || to < 0 || to >= all.length) return;
+    e.preventDefault(); all[to].focus();
+  });
+}
+arrows($("#rail"), "button");
+for (const l of document.querySelectorAll(".list")) arrows(l, ".trow");
+for (const s of document.querySelectorAll('.filters input[type="search"]')) {
+  s.addEventListener("keydown", (e) => {
+    if (e.key === "ArrowDown") { e.preventDefault(); s.closest(".pane").querySelector(".list .trow")?.focus(); }
+  });
+}
 $("#search").addEventListener("input", renderToolList);
 $("#toolList").addEventListener("click", async (e) => {
   const row = e.target.closest(".trow");
@@ -1195,12 +1321,32 @@ $("#toolList").addEventListener("click", async (e) => {
   selected = row.dataset.id; mode = "view"; dirty = false;
   renderToolList(); renderEditor();
 });
-$("#btnAddTool").addEventListener("click", () => {
-  if (!db) { toast("Create or pick a database first.", true); return; }
+// Add a record of the section: an empty editor, saved with its button.
+function startAdd() {
   if (!confirmDiscard()) return;
-  mode = "add"; selected = null; dirty = false;
+  closeEditor();
+  mode = "add";
   renderEditor();
   $("#f-name")?.focus();
+}
+$("#btnAddTool").addEventListener("click", startAdd);
+$("#btnAddMaterial").addEventListener("click", startAdd);
+$("#btnMatRestore").addEventListener("click", restoreMatStarters);
+$("#matFilter").innerHTML = `<option value="">All</option>` + MAT_CATEGORIES.map((c) => `<option value="${c}">${cap(c)}</option>`).join("");
+$("#matFilter").addEventListener("change", renderMatDbList);
+$("#matSearch").addEventListener("input", renderMatDbList);
+$("#matDbList").addEventListener("click", (e) => {
+  const row = e.target.closest(".trow");
+  if (!row || (row.dataset.id === matSel && mode === "view") || !confirmDiscard()) return;
+  matSel = row.dataset.id; mode = "view"; dirty = false;
+  renderMatDbList(); renderEditor();
+});
+$("#machSearch").addEventListener("input", renderMachList);
+$("#machList").addEventListener("click", (e) => {
+  const row = e.target.closest(".trow");
+  if (!row || row.dataset.id === machSel) return;
+  machSel = row.dataset.id;
+  renderMachList(); renderEditor();
 });
 $("#btnNewDb").addEventListener("click", () => { $("#newDbName").value = ""; $("#dlgNew").showModal(); $("#newDbName").focus(); });
 $("#btnCancelNew").addEventListener("click", () => $("#dlgNew").close());
@@ -1230,67 +1376,13 @@ $("#btnDelDb").addEventListener("click", async () => {
     toast(`Deleted ${baseName(gone)}`);
   } catch (e) { toast(String(e.message || e), true); }
 });
-// The gear opens a menu of managers; each manager is a dialog of its own. The materials manager
-// works on the folder's materials.json, so it opens without a database; the groups manager needs
-// one and says so when it hasn't.
-const MANAGERS = { dlgGroups: renderGroups, dlgMaterials: renderMaterialsDlg };
-function setupMenu(open) {
-  const menu = $("#setupMenu"), btn = $("#btnSetup");
-  menu.hidden = !open;
-  btn.setAttribute("aria-expanded", String(open));
-  if (!open) return;
-  const r = btn.getBoundingClientRect();
-  menu.style.top = `${r.bottom + 4}px`;
-  menu.style.left = `${Math.max(8, r.right - menu.offsetWidth)}px`;
-  menu.querySelector("button")?.focus();
-}
-$("#btnSetup").addEventListener("click", (e) => {
-  e.stopPropagation();
-  setupMenu($("#setupMenu").hidden);
-});
-$("#setupMenu").addEventListener("click", (e) => {
-  const item = e.target.closest("[data-manager]");
-  if (!item) return;
-  setupMenu(false);
-  MANAGERS[item.dataset.manager]();
-  $("#" + item.dataset.manager).showModal();
-});
-$("#setupMenu").addEventListener("keydown", (e) => {
-  const items = [...$("#setupMenu").querySelectorAll("button")];
-  const i = items.indexOf(document.activeElement);
-  if (e.key === "Escape") { e.preventDefault(); setupMenu(false); $("#btnSetup").focus(); }
-  else if (e.key === "ArrowDown") { e.preventDefault(); items[(i + 1) % items.length].focus(); }
-  else if (e.key === "ArrowUp") { e.preventDefault(); items[(i - 1 + items.length) % items.length].focus(); }
-});
-document.addEventListener("click", (e) => { if (!e.target.closest("#setupMenu")) setupMenu(false); });
-window.addEventListener("resize", () => setupMenu(false));
+$("#btnGroups").addEventListener("click", () => { renderGroups(); $("#dlgGroups").showModal(); });
+$("#btnLibMaterials").addEventListener("click", () => { renderMaterials(); $("#dlgLibMaterials").showModal(); });
 for (const b of document.querySelectorAll(".manager .btnDone")) b.addEventListener("click", () => b.closest("dialog").close());
 $("#btnAddGroup").addEventListener("click", addGroup);
 $("#newGroupName").addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); addGroup(); } });
-$("#btnAddMaterial").addEventListener("click", addMatToDb);
-$("#newMaterialName").addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); addMatToDb(); } });
 $("#btnAddLibMaterial").addEventListener("click", addMaterial);
 $("#newLibMaterialName").addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); addMaterial(); } });
-$("#matDbList").addEventListener("click", (e) => {
-  const row = e.target.closest(".matrow");
-  if (!row) return;
-  const copy = e.target.closest(".matcopy");
-  if (copy) { copyMat(row); return; }
-  const del = e.target.closest(".matdel");
-  if (del) { deleteMat(row); return; }
-  if (row.dataset.id === matSel) return;
-  if (matDirty && !confirm("You have unsaved changes to a material. Discard them?")) return;
-  matSel = row.dataset.id; matDirty = false;
-  renderMatDbList(); renderMatForm();
-});
-$("#btnMatDone").addEventListener("click", () => {
-  if (matDirty && !confirm("You have unsaved changes to a material. Discard them?")) return;
-  $("#dlgMaterials").close();
-});
-// Esc and the backdrop: the same guard as Done.
-$("#dlgMaterials").addEventListener("cancel", (e) => {
-  if (matDirty && !confirm("You have unsaved changes to a material. Discard them?")) e.preventDefault();
-});
 $("#materialList").addEventListener("click", (e) => {
   const del = e.target.closest(".mrowdel");
   if (del) removeMaterial(del.closest(".grow"));
@@ -1302,15 +1394,16 @@ $("#groupList").addEventListener("click", (e) => {
 document.addEventListener("keydown", (e) => {
   if ((e.metaKey || e.ctrlKey) && e.key === "s") {
     e.preventDefault();
-    if (editing() && dirty) save();
+    if (editing() && dirty) $("#btnSave")?.click();
   }
 });
-window.addEventListener("beforeunload", (e) => { if (dirty || matDirty) { e.preventDefault(); e.returnValue = ""; } });
+window.addEventListener("beforeunload", (e) => { if (dirty) { e.preventDefault(); e.returnValue = ""; } });
 
 // ---------------------------------------------------------------- init ----
 (async function init() {
+  if (TITLES[location.hash.slice(1)]) section = location.hash.slice(1);
   try {
-    await refreshDbs();
+    await Promise.all([refreshDbs(), reloadMat(), reloadMach()]);
     if (dbs.length) await loadDb(dbs[0].name);
     else renderAll();
   } catch (e) { toast(String(e.message || e), true); }

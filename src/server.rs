@@ -26,7 +26,12 @@
 //!   POST   /api/db/NAME/material/add   {"name"}                     add a material
 //!   POST   /api/db/NAME/material/delete {"name"}                    remove one, and its cutting data -> {"rows"}
 //!
-//! The folder's material database (materials.json, beside the tool databases):
+//! The folder's machine library (machines.json; it and materials.json are beside the tool
+//! databases, or above them when the folder is SolidCraft's tool-libraries):
+//!   GET    /api/machines               the whole library (ETag: its version); 404 when none
+//!   POST   /api/machines/create        make it with the starter machines
+//!
+//! The folder's material database (materials.json):
 //!   GET    /api/materials              the whole database (ETag: its version); 404 when the
 //!                                      folder has none yet
 //!   POST   /api/materials/create       make it with the starter set — never empty
@@ -37,6 +42,7 @@
 //!                                      rows and list entries in every tool database of the
 //!                                      folder -> {"rows", "dbs", "unlinked"}
 //!   POST   /api/materials/restore-starters  add the starters it lacks -> {"added", "skipped"}
+//!   GET    /api/materials/uses/ID      its cutting data across the folder's tools -> {"rows"}
 //!   GET    /api/coherence              how the folder's files say to each other: usage per
 //!                                      material, orphan cutting rows, unused materials, and the
 //!                                      name-list gaps (Coherence)
@@ -56,7 +62,7 @@ use serde::Deserialize;
 
 use crate::coherence;
 use crate::db::{Library, ToolKind};
-use crate::machines::MACHINES_FILE;
+use crate::machines::{Machines, MACHINES_FILE};
 use crate::materials::{Materials, MATERIALS_FILE};
 use crate::ops::{self, ToolSpec};
 use crate::store;
@@ -86,6 +92,7 @@ pub fn run(dir: PathBuf, port: u16, open_browser: bool) -> std::io::Result<()> {
     if !dir.is_dir() {
         return Err(std::io::Error::new(std::io::ErrorKind::NotFound, format!("no such folder: {}", dir.display())));
     }
+    let dir = databases_folder(dir);
     let listener = TcpListener::bind(("127.0.0.1", port))?;
     let addr = listener.local_addr()?;
     println!("CAMCarve Vault  ->  http://{addr}");
@@ -295,6 +302,10 @@ fn handle(mut stream: TcpStream, dir: &Path, port: u16) {
             Ok((db, tag)) => json_response(&mut stream, "200 OK", &format!("ETag: \"{tag}\"\r\n"), &db),
             Err(ApiError(status, m)) => json_response(&mut stream, status, "", &serde_json::json!({ "error": m })),
         },
+        ("GET", ["api", "machines"]) => match get_machines(dir) {
+            Ok((db, tag)) => json_response(&mut stream, "200 OK", &format!("ETag: \"{tag}\"\r\n"), &db),
+            Err(ApiError(status, m)) => json_response(&mut stream, status, "", &serde_json::json!({ "error": m })),
+        },
         _ => {
             let (status, value) = match route(dir, &req, &segs) {
                 Ok(v) => ("200 OK", v),
@@ -444,6 +455,17 @@ fn route(dir: &Path, req: &Request, segs: &[&str]) -> ApiResult {
             let (added, skipped) = ops::mat_restore(db);
             Ok(serde_json::json!({ "ok": true, "added": added, "skipped": skipped }))
         }),
+        ("GET", ["api", "materials", "uses", id]) => material_uses(dir, id),
+        ("POST", ["api", "machines", "create"]) => {
+            let _guard = write_lock();
+            let path = machines_path(dir);
+            if path.exists() {
+                return Err(ApiError("400 Bad Request", "this folder already has a machines.json".into()));
+            }
+            let db = crate::machines::starter_machines();
+            store::save_machines(&path, &db)?;
+            Ok(serde_json::json!({ "ok": true, "machines": db.machines.len() }))
+        }
         ("GET", ["api", "coherence"]) => {
             let path = materials_path(dir);
             if !path.exists() {
@@ -552,7 +574,7 @@ fn db_path(dir: &Path, name: &str) -> Result<PathBuf, String> {
     let lower = name.to_ascii_lowercase();
     let stem = lower.strip_suffix(".json").unwrap_or(&lower);
     if stem == "materials" {
-        return Err(format!("'{name}' is the folder's material database — the Materials manager owns it, not a tool database"));
+        return Err(format!("'{name}' is the folder's material database — the Materials section owns it, not a tool database"));
     }
     if stem == "machines" {
         return Err(format!("'{name}' is the folder's machine library, not a tool database"));
@@ -612,8 +634,70 @@ where
 
 // ---------------------------------------------------------- materials ----
 
+/// Where the file `name`, which the folder's tool databases share, is or would be made: in the
+/// folder, or above SolidCraft's `tool-libraries` folder, where SolidCraft keeps its own.
+fn shared_path(dir: &Path, name: &str) -> PathBuf {
+    if let Some(found) = crate::links::data_file(&dir.join(name), name) {
+        return found;
+    }
+    match std::fs::canonicalize(dir) {
+        Ok(full) if full.file_name().is_some_and(|f| f == crate::links::LIBRARY_FOLDER) => full.parent().unwrap_or(&full).join(name),
+        _ => dir.join(name),
+    }
+}
+
+/// The folder of tool databases to serve for the folder asked for: SolidCraft's data folder keeps
+/// them one level down.
+fn databases_folder(dir: PathBuf) -> PathBuf {
+    let below = dir.join(crate::links::LIBRARY_FOLDER);
+    let is_data_folder = below.is_dir() && [MATERIALS_FILE, MACHINES_FILE].iter().any(|f| dir.join(f).is_file());
+    if is_data_folder {
+        below
+    } else {
+        dir
+    }
+}
+
 fn materials_path(dir: &Path) -> PathBuf {
-    dir.join(MATERIALS_FILE)
+    shared_path(dir, MATERIALS_FILE)
+}
+
+fn machines_path(dir: &Path) -> PathBuf {
+    shared_path(dir, MACHINES_FILE)
+}
+
+/// The machine library and the fingerprint of the text it was read from.
+fn read_machines(path: &Path) -> Result<(Machines, String), String> {
+    let text = read_text(path)?;
+    Ok((Machines::parse(&text)?, store::fingerprint(&text)))
+}
+
+fn get_machines(dir: &Path) -> Result<(serde_json::Value, String), ApiError> {
+    let path = machines_path(dir);
+    if !path.exists() {
+        return Err(ApiError("404 Not Found", "this folder has no machines.json yet — create one with the starter machines".into()));
+    }
+    let (db, tag) = read_machines(&path)?;
+    let value = serde_json::to_value(&db).map_err(|e| format!("the machine library can't be sent: {e}"))?;
+    Ok((value, tag))
+}
+
+/// The cutting data for one material across the folder's tools: where each row is, whose it is,
+/// and the row itself.
+fn material_uses(dir: &Path, id: &str) -> ApiResult {
+    let (db, _) = read_materials(&materials_path(dir))?;
+    let m = db.materials.iter().find(|m| m.id == id).ok_or_else(|| ApiError("404 Not Found", format!("no material with the id '{id}'")))?;
+    let names: Vec<String> = m.names().map(str::to_string).collect();
+    let mut rows = Vec::new();
+    let (libs, notes) = coherence::scan_folder(dir, MATERIALS_FILE);
+    for (file, lib) in &libs {
+        for (_, t) in lib.tools() {
+            for c in t.cutting.iter().filter(|c| crate::links::row_is(c, id, &names)) {
+                rows.push(serde_json::json!({ "db": file, "tool_id": t.id, "tool": t.name, "kind": t.geometry.kind, "cutting": c }));
+            }
+        }
+    }
+    Ok(serde_json::json!({ "rows": rows, "notes": notes }))
 }
 
 /// The material database and the fingerprint of the text it was read from.

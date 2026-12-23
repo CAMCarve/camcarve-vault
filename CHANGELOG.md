@@ -12,6 +12,10 @@ release workflow refuses a tag `vX.Y.Z` without a `## X.Y.Z` section.
   numbers by name to the folder's `materials.json` and `machines.json` (or the data folder's, for
   SolidCraft's `tool-libraries` folder), and brings renamed labels up to date. `init` stays
   Carvepath's starter, byte for byte.
+- A copied database no longer keeps the hidden id SolidCraft gave the original (#18): an export
+  carries none, and a file the page's **Open…** joins to the folder gives up an id another
+  database of the folder already has. SolidCraft gives a database with no id a fresh one the next
+  time it opens it. Picking the folder's own database again opens it whatever ids the two carry.
 
 ## 0.2.0
 

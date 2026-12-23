@@ -186,6 +186,11 @@ without one, from an older file or from Carvepath, goes by its name. tooldb foll
 - `init` and a new database from the page are Carvepath's starter set, byte for byte: nothing is
   linked there.
 
+SolidCraft also gives each tool database a hidden top-level `id`, which a design and a machine
+link to it by, so its file can be renamed. tooldb keeps it, and never lets two files share one:
+an export carries none, and a file joining the folder whose id another database here has gives it
+up. SolidCraft gives a database with no id a fresh one when it next opens it.
+
 What Carvepath reads keeps its shape: the library's name list and cutting rows remain its
 interface, and Carvepath needs nothing from the material database, which is SolidCraft's. The
 removal described above is the one action here that edits the tool databases themselves.

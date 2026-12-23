@@ -779,7 +779,11 @@ pub fn mat_restore(db: &mut Materials) -> (Vec<String>, Vec<(String, String)>) {
 /// A copy of `lib` holding only the given groups (any case) and/or tool keys. No filters: the
 /// whole database. Groups must exist and keys must resolve (numbers via `machine`); a filter that
 /// matches nothing is an error, not a quiet empty file.
+///
+/// The export is another database, so it carries no hidden id: the original's would make the two
+/// files one database to SolidCraft.
 pub fn export(lib: &Library, machine: &str, groups: &[String], keys: &[String]) -> Result<Library, String> {
+    let lib = &lib.without_hidden_id();
     if groups.is_empty() && keys.is_empty() {
         return Ok(lib.clone());
     }

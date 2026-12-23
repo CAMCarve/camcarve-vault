@@ -407,7 +407,24 @@ impl Default for Library {
     }
 }
 
+/// The top-level field SolidCraft keeps a tool database's hidden id in: a design and a machine
+/// link to the database by it, so its file can be renamed. Two files must never share one.
+pub const LIBRARY_ID: &str = "id";
+
 impl Library {
+    /// The hidden id SolidCraft gave this database, when it has one.
+    pub fn hidden_id(&self) -> Option<&str> {
+        self.extra.get(LIBRARY_ID).and_then(serde_json::Value::as_str).filter(|id| !id.trim().is_empty())
+    }
+
+    /// The same database without its hidden id: what a copy is written as. SolidCraft gives a
+    /// database with none a fresh id the next time it opens it.
+    pub fn without_hidden_id(&self) -> Library {
+        let mut lib = self.clone();
+        lib.extra.remove(LIBRARY_ID);
+        lib
+    }
+
     /// Every tool with its group.
     pub fn tools(&self) -> impl Iterator<Item = (&Group, &LibTool)> {
         self.groups.iter().flat_map(|g| g.tools.iter().map(move |t| (g, t)))

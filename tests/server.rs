@@ -241,6 +241,41 @@ fn the_ui_page_and_path_traps() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
+/// A database SolidCraft gave a hidden id (#18): a copy joining the folder under another name
+/// gives up the id the folder's database already has, and a file with an id nothing here has
+/// keeps it. Re-picking the folder's own database with its id stripped still opens it.
+#[test]
+fn a_copy_joining_the_folder_gives_up_a_hidden_id_already_here() {
+    let dir = temp_dir("hidden-id");
+    let port = start(dir.clone());
+    let lib = |id: &str, tool: &str| {
+        format!(
+            r#"{{"id":"{id}","version":1,"materials":[],"machines":[],"groups":[{{"name":"Ungrouped","tools":[{{"id":"bit","name":"{tool}","notes":"","geometry":{{"kind":"end_mill","diameter":6.0,"angle_deg":90.0,"tip_diameter":0.0,"tip_radius":0.0,"corner_radius":0.0,"flutes":2,"flute_length":10.0}},"cutting":[],"numbers":[]}}]}}]}}"#
+        )
+    };
+    std::fs::write(dir.join("shop.json"), lib("AAAA", "6 mm flat")).expect("the folder's database");
+    let pick = |name: &str, content: String| {
+        let (status, body) = req(port, "POST", "/api/import", Some(&serde_json::json!({ "name": name, "content": content }).to_string()));
+        assert_eq!(status, 200, "{body}");
+        serde_json::from_str::<serde_json::Value>(&body).expect("json")
+    };
+    let id_of = |file: &str| {
+        let v: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(dir.join(file)).expect("read")).expect("json");
+        v.get("id").and_then(|i| i.as_str()).map(str::to_string)
+    };
+    // A copy of it, edited, under another name: it joins without the id.
+    assert_eq!(pick("copy", lib("AAAA", "3 mm ball"))["name"], "copy.json");
+    assert_eq!(id_of("copy.json"), None, "two files with one id would be one database");
+    assert_eq!(id_of("shop.json").as_deref(), Some("AAAA"), "the folder's keeps its own");
+    // A database from elsewhere with an id nothing here has keeps it.
+    assert_eq!(pick("other", lib("BBBB", "1 mm engraver"))["name"], "other.json");
+    assert_eq!(id_of("other.json").as_deref(), Some("BBBB"));
+    // The folder's own database picked again, without its id (as Carvepath writes it): opened.
+    let r = pick("shop", lib("AAAA", "6 mm flat").replacen(r#""id":"AAAA","#, "", 1));
+    assert_eq!((r["name"].as_str(), r["imported"].as_bool()), (Some("shop.json"), Some(false)));
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
 #[test]
 fn the_file_picker_import_flow() {
     let dir = temp_dir("import");

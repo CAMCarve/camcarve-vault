@@ -490,6 +490,19 @@ fn export_filters_by_group_and_key() {
     assert!(ops::export(&lib, "", &[], &["nope".to_string()]).is_err());
 }
 
+/// An export is another database: it never carries the hidden id SolidCraft gave the original (#18).
+#[test]
+fn an_export_carries_no_hidden_id() {
+    let mut lib = starter();
+    lib.extra.insert(tooldb::db::LIBRARY_ID.to_string(), serde_json::json!("AAAA"));
+    assert_eq!(lib.hidden_id(), Some("AAAA"));
+    for out in [ops::export(&lib, "", &[], &[]), ops::export(&lib, "", &["V-Bits".to_string()], &[])] {
+        let out = out.expect("exported");
+        assert_eq!(out.hidden_id(), None);
+        assert!(!out.to_text().expect("text").contains("AAAA"));
+    }
+}
+
 #[test]
 fn group_manager_add_and_remove() {
     let mut lib = Library::parse(CARVEPATH_FILE).expect("parse");

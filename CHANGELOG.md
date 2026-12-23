@@ -3,6 +3,13 @@
 tooldb manages Carvepath tool database files. Each release's notes are its section here: the
 release workflow refuses a tag `vX.Y.Z` without a `## X.Y.Z` section.
 
+## Unreleased
+
+- A copied database no longer keeps the hidden id SolidCraft gave the original (#18): an export
+  carries none, and a file the page's **Open…** joins to the folder gives up an id another
+  database of the folder already has. SolidCraft gives a database with no id a fresh one the next
+  time it opens it. Picking the folder's own database again opens it whatever ids the two carry.
+
 ## 0.2.0
 
 - Parity re-checked against Carvepath 0.5.0's engine, and the docs corrected to what it ships:

@@ -11,6 +11,7 @@
 
 pub mod coherence;
 pub mod db;
+pub mod ids;
 pub mod links;
 pub mod machines;
 pub mod materials;

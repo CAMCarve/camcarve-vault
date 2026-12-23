@@ -240,7 +240,7 @@ pub fn read(bytes: &[u8]) -> Result<VectricImport, String> {
             }
         };
         add_cutting(&mut out, &mut tool, entities.get(gid).map(Vec::as_slice).unwrap_or(&[]), &entity, &cutting, &cuts, &materials, &machines);
-        place(&mut out, &group, tool);
+        place(&mut out, &group, tool)?;
     }
     // Geometries no tree entry points at: kept, in a group of their own.
     for r in &geometry.rows {
@@ -260,7 +260,7 @@ pub fn read(bytes: &[u8]) -> Result<VectricImport, String> {
                     &materials,
                     &machines,
                 );
-                place(&mut out, "Vectric", tool);
+                place(&mut out, "Vectric", tool)?;
             }
             Err(why) => out.skipped.push(why),
         }
@@ -282,7 +282,7 @@ pub fn read(bytes: &[u8]) -> Result<VectricImport, String> {
 
 /// Put a tool in a group, under a name and id no other tool has, keeping only tool numbers no
 /// other tool has on that machine.
-fn place(out: &mut VectricImport, group: &str, mut tool: LibTool) {
+fn place(out: &mut VectricImport, group: &str, mut tool: LibTool) -> Result<(), String> {
     let lib = &mut out.library;
     let before = tool.numbers.len();
     tool.numbers.retain(|n| !lib.tools().any(|(_, t)| t.number_on(&n.machine) == Some(n.number)));
@@ -294,8 +294,9 @@ fn place(out: &mut VectricImport, group: &str, mut tool: LibTool) {
         tool.name = format!("{base} ({k})");
         k += 1;
     }
-    tool.id = lib.fresh_id(&tool.name);
+    tool.id = crate::ids::new_id()?;
     lib.group_mut(group).tools.push(tool);
+    Ok(())
 }
 
 fn text(t: &Table, row: &[Value], col: &str) -> Option<String> {

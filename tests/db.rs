@@ -178,14 +178,6 @@ fn find_resolves_id_name_and_number_like_carvepath() {
 }
 
 #[test]
-fn fresh_id_avoids_collisions() {
-    let lib = starter();
-    assert_eq!(lib.fresh_id("60 deg V-bit"), "60-deg-v-bit-2");
-    assert_eq!(lib.fresh_id("Brand New Tool!"), "brand-new-tool");
-    assert_eq!(lib.fresh_id("???"), "tool");
-}
-
-#[test]
 fn cutting_specs_take_defaults_for_empty_fields() {
     let full = ops::parse_cutting("MDF,Shop,1.2,0.4,18000,2400,700").expect("full");
     assert_eq!(full.row.material, "MDF");
@@ -413,7 +405,7 @@ fn add_edit_delete_copy_work_on_a_live_library() {
         ..Default::default()
     };
     let id = ops::add(&mut lib, &s).expect("add");
-    assert_eq!(id, "6-mm-upcut");
+    assert!(camcarve_vault::ids::is_guid(&id), "{id}");
     // The one known machine gets the next free number automatically.
     assert_eq!(lib.find(&id, "").and_then(|t| t.number_on("Shop")), Some(1));
     assert_eq!(lib.materials, vec!["MDF".to_string()]);
@@ -435,7 +427,7 @@ fn add_edit_delete_copy_work_on_a_live_library() {
 
     // Copy gets a fresh id and a new name.
     let copy = ops::copy(&mut lib, &id, "", Some("6 mm upcut spare"), Some("Spares")).expect("copy");
-    assert_eq!(copy, "6-mm-upcut-spare");
+    assert!(camcarve_vault::ids::is_guid(&copy) && copy != id, "{copy}");
     assert_eq!(lib.tool_count(), 2);
 
     ops::delete(&mut lib, "6 mm upcut spare", "").expect("delete");
@@ -861,4 +853,25 @@ fn warnings_leave_a_laser_rows_router_fields_alone() {
     let mut router = Library::parse(CARVEPATH_FILE).expect("parse");
     router.groups[0].tools[0].cutting[0].rpm = 0.0;
     assert!(router.warnings().iter().any(|w| w.contains("above 0")), "{:?}", router.warnings());
+}
+
+/// No id comes from a name: a tool made again under a deleted one's name is another tool, and so
+/// is the same name in another database.
+#[test]
+fn a_tools_id_says_nothing_of_its_name() {
+    let mut lib = Library::default();
+    let bit = ToolSpec { name: Some("Bit".into()), ..Default::default() };
+    let first = ops::add(&mut lib, &bit).expect("add");
+    let copy = ops::copy(&mut lib, &first, "", None, None).expect("copy");
+    ops::delete(&mut lib, &first, "").expect("delete");
+    let again = ops::add(&mut lib, &bit).expect("add again");
+    let mut other = Library::default();
+    let elsewhere = ops::add(&mut other, &bit).expect("add");
+    let ids = std::collections::BTreeSet::from([&first, &copy, &again, &elsewhere]);
+    assert_eq!(ids.len(), 4);
+    assert!(ids.iter().all(|id| camcarve_vault::ids::is_guid(id)), "{ids:?}");
+    // One brought in from another file under an id that is taken gets a new one of its own.
+    let mut clash = other.clone();
+    ops::import(&mut clash, &other, None).expect("import");
+    assert!(clash.tools().all(|(_, t)| camcarve_vault::ids::is_guid(&t.id)));
 }

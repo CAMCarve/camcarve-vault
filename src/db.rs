@@ -482,26 +482,6 @@ impl Library {
         }
     }
 
-    /// An id not yet used, from a name: "6-35-mm-end-mill", then "-2", ... The same scheme
-    /// Carvepath uses, so ids stay interchangeable.
-    pub fn fresh_id(&self, name: &str) -> String {
-        let base: String = name.to_ascii_lowercase().chars().map(|c| if c.is_ascii_alphanumeric() { c } else { '-' }).collect();
-        let base = base.split('-').filter(|s| !s.is_empty()).collect::<Vec<_>>().join("-");
-        let base = if base.is_empty() { "tool".to_string() } else { base };
-        let taken = |id: &str| self.tools().any(|(_, t)| t.id == id);
-        if !taken(&base) {
-            return base;
-        }
-        let mut k = 2;
-        loop {
-            let id = format!("{base}-{k}");
-            if !taken(&id) {
-                return id;
-            }
-            k += 1;
-        }
-    }
-
     /// Read a database file; an empty or missing file is an empty library. A file from a newer
     /// format version is refused, not mangled.
     pub fn parse(text: &str) -> Result<Library, String> {

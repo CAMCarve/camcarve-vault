@@ -103,10 +103,11 @@ fn add_edit_delete_by_key() {
         "MDF,Generic GRBL router,1.2,0.4,18000,2400,700",
     ]);
     assert!(ok, "{err}");
-    assert!(out.contains("added 6-mm-upcut"), "{out}");
+    let id = out.trim().strip_prefix("added 6 mm upcut (").and_then(|s| s.strip_suffix(')')).expect("its name and id").to_string();
+    assert!(camcarve_vault::ids::is_guid(&id), "{id}");
 
     // Auto-numbering: a bit goes on the router the starter's bits are numbered on, 14.
-    let (_, out, _) = t.run(&["show", "shop.json", "6-mm-upcut"]);
+    let (_, out, _) = t.run(&["show", "shop.json", &id]);
     assert!(out.contains("Generic GRBL router: 14"), "{out}");
 
     // Editing by name works; the id never changes.
@@ -114,7 +115,7 @@ fn add_edit_delete_by_key() {
     assert!(ok, "{err}");
     let doc: serde_json::Value = serde_json::from_str(&t.read("shop.json")).expect("json");
     let tool = doc["groups"][0]["tools"].as_array().expect("array").iter().find(|t| t["name"] == "6 mm upcut").expect("tool");
-    assert_eq!(tool["id"], "6-mm-upcut");
+    assert_eq!(tool["id"], id.as_str());
     assert_eq!(tool["units"], "mm");
 
     // A duplicate name is refused, and the file is untouched.
@@ -122,7 +123,7 @@ fn add_edit_delete_by_key() {
     assert!(!ok);
     assert!(err.contains("already"), "{err}");
 
-    let (ok, _, err) = t.run(&["delete", "shop.json", "6-mm-upcut"]);
+    let (ok, _, err) = t.run(&["delete", "shop.json", &id]);
     assert!(ok, "{err}");
     let (ok, out, _) = t.run(&["list", "shop.json"]);
     assert!(ok);
@@ -258,7 +259,7 @@ fn copy_works_without_a_name_and_check_lists_warnings() {
     assert!(t.run(&["init", "shop.json"]).0);
     let (ok, out, err) = t.run(&["copy", "shop.json", "T3"]);
     assert!(ok, "{err}");
-    assert!(out.contains("6-mm-end-mill-copy"), "{out}");
+    assert!(out.contains("6 mm end mill copy"), "{out}");
     let (ok, out, _) = t.run(&["show", "shop.json", "6 mm end mill copy"]);
     assert!(ok && out.contains("group:   End Mills") && out.contains("Generic GRBL router: 14"), "{out}");
 

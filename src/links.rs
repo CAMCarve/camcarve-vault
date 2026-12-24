@@ -4,13 +4,14 @@
 //! names: the ids of its material database (`materials.json`) and its machine library
 //! (`machines.json`), which it keeps in its data folder, beside the folder of tool databases. A
 //! row with an id is that material's or machine's whatever either is called now; a row without
-//! one (older files, Carvepath's) goes by its name. Carvepath reads the names alone.
+//! one (older files, the Carvepath plugins') goes by its name.
 //!
 //! When the Vault saves an edited database it does what SolidCraft does on its next write:
 //!
 //! - a row or number without an id gets one when its name finds exactly one record;
 //! - a row or number whose id finds its record, and whose name is none of that record's names,
-//!   takes the record's current name, so Carvepath follows a rename made in SolidCraft or here,
+//!   takes the record's current name after a rename made in SolidCraft or here, so the name stays
+//!   current to read (SolidCraft Routing itself goes by the id),
 //!   and the database's name list goes with it. A name that is one of the record's (another
 //!   spelling, another case) is left as written.
 //!

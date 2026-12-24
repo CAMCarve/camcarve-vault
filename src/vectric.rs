@@ -1,4 +1,4 @@
-//! Vectric tool databases (.vtdb, VCarve and Aspire 11 and later) read into a Carvepath library.
+//! Vectric tool databases (.vtdb, VCarve and Aspire 11 and later) read into a SolidCraft tool library.
 //!
 //! A .vtdb is an SQLite file (read with `crate::sqlite`). Its tables, as far as the Vault uses them:
 //! - `tool_tree_entry`: the folder tree. Folders have no geometry; a tool's entry points at its
@@ -13,7 +13,7 @@
 //!   in `length_units`, feeds in `rate_units` (0 mm/s, 1 mm/min, 2 m/min, 3 in/s, 4 in/min, 5 ft/min),
 //!   and the tool number on that machine.
 //!
-//! Carvepath keeps millimetres and mm/min, and a stepover as a fraction of the diameter (a
+//! SolidCraft Routing keeps millimetres and mm/min, and a stepover as a fraction of the diameter (a
 //! tapered ball nose's: of its ball tip), so everything is converted. Form tools, diamond drags and
 //! types the Vault doesn't know are left out and reported, as are cutting rows missing a feed, speed or
 //! pass depth.
@@ -23,7 +23,7 @@ use std::collections::{BTreeMap, HashMap};
 use crate::db::{Cutting, Geometry, LibTool, Library, Number, ToolKind, Units};
 use crate::sqlite::{Db, Table, Value};
 
-/// The Carvepath library read from a .vtdb, and what was left out.
+/// The SolidCraft tool library read from a .vtdb, and what was left out.
 #[derive(Debug, Default)]
 pub struct VectricImport {
     pub library: Library,
@@ -31,10 +31,10 @@ pub struct VectricImport {
     pub skipped: Vec<String>,
     /// Cutting data rows left out for a missing feed, plunge rate, speed or pass depth.
     pub rows_skipped: usize,
-    /// Cutting rows with no stepover in the file, given Carvepath's default 0.4.
+    /// Cutting rows with no stepover in the file, given SolidCraft Routing's default 0.4.
     pub stepovers_filled: usize,
-    /// Tool numbers left off: Vectric lets tools share a number on a machine, Carvepath finds
-    /// only the first, so a later tool with a number already taken keeps none.
+    /// Tool numbers left off: Vectric lets tools share a number on a machine, SolidCraft Routing allows
+    /// one tool per number on a machine, so a later tool with a number already taken keeps none.
     pub numbers_dropped: usize,
 }
 
@@ -44,7 +44,7 @@ impl VectricImport {
         let mut out = Vec::new();
         if !self.skipped.is_empty() {
             out.push(format!(
-                "{} {} left out (Carvepath can't cut with {}): {}",
+                "{} {} left out (the Vault has no tool kind for {}): {}",
                 self.skipped.len(),
                 plural(self.skipped.len(), "tool", "tools"),
                 if self.skipped.len() == 1 { "it" } else { "them" },
@@ -60,7 +60,7 @@ impl VectricImport {
         }
         if self.numbers_dropped > 0 {
             out.push(format!(
-                "{} tool {} left off: Vectric lets tools share a number, Carvepath needs one tool per number on a machine",
+                "{} tool {} left off: Vectric lets tools share a number, SolidCraft Routing needs one tool per number on a machine",
                 self.numbers_dropped,
                 plural(self.numbers_dropped, "number", "numbers")
             ));
@@ -71,7 +71,7 @@ impl VectricImport {
         out
     }
 
-    /// Give every machine one name: a Vectric machine ("ShopBot") becomes the Carvepath
+    /// Give every machine one name: a Vectric machine ("ShopBot") becomes the
     /// machine the tool numbers and cutting data should apply to.
     pub fn rename_machines(&mut self, to: &str) {
         let to = to.trim();
@@ -141,7 +141,7 @@ fn length_scale(units: i64) -> f64 {
     }
 }
 
-/// Read a .vtdb file's bytes into a Carvepath library.
+/// Read a .vtdb file's bytes into a SolidCraft tool library.
 pub fn read(bytes: &[u8]) -> Result<VectricImport, String> {
     let db = Db::open(bytes)?;
     let tables = db.tables()?;
@@ -328,7 +328,7 @@ fn make_tool(t: &Table, g: &[Value], entry_name: &str, entry_notes: &str) -> Res
         2 if raw("tip_radius") > 0.0 => (ToolKind::BullNose, 0.0),
         2 => (ToolKind::EndMill, 0.0),
         3 => (ToolKind::VBit, angle),
-        // Engraving and tapered ball nose angles are half angles; Carvepath's are included.
+        // Engraving and tapered ball nose angles are half angles; SolidCraft Routing's are included.
         4 => (ToolKind::VBit, angle * 2.0),
         5 => (ToolKind::TaperedBallNose, angle * 2.0),
         6 => (ToolKind::Drill, if angle > 0.0 { angle } else { 118.0 }),

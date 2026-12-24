@@ -214,7 +214,7 @@ label.tick { display: flex; align-items: center; gap: 8px; margin-bottom: 10px; 
         <div class="dbbtns">
           <input type="file" id="fileOpen" accept=".json,.vtdb,application/json" hidden>
           <button id="btnNewDb" title="New database">New</button>
-          <button id="btnOpenDb" title="Open a database file: a Carvepath .json, or a Vectric .vtdb to convert">Open…</button>
+          <button id="btnOpenDb" title="Open a tool library: a SolidCraft .json, or a Vectric .vtdb to convert">Open…</button>
           <button id="btnRenameDb" title="Rename this database">Rename</button>
           <button id="btnCloseDb" title="Close this database">Close</button>
           <button id="btnDelDb" class="danger" title="Delete this database">Delete</button>
@@ -226,7 +226,7 @@ label.tick { display: flex; align-items: center; gap: 8px; margin-bottom: 10px; 
       <div class="sidefoot">
         <button id="btnAddTool" class="primary">＋ Add tool</button>
         <button id="btnGroups">Groups…</button>
-        <button id="btnLibMaterials" title="The materials this database offers in Carvepath">Material list…</button>
+        <button id="btnLibMaterials" title="This database's own list of materials">Material list…</button>
       </div>
     </div>
     <div class="pane" data-for="machines" hidden>
@@ -290,7 +290,7 @@ label.tick { display: flex; align-items: center; gap: 8px; margin-bottom: 10px; 
 <dialog id="dlgLibMaterials" class="manager">
   <h3 id="libMatHead"></h3>
   <div id="materialList"></div>
-  <p class="hint">This database's list is what Carvepath offers for a job. Removing a material
+  <p class="hint">This database's own list of materials: SolidCraft Routing uses it only to spell a material's name, or when a job names no material: a job's materials come from the material database (Materials). Removing a material
   here also removes every tool's cutting data for it; the tools themselves stay.</p>
   <div class="dlgadd">
     <input id="newLibMaterialName" placeholder="New material name for this database" autocomplete="off">
@@ -336,7 +336,7 @@ let dbError = null;
 
 // ------------------------------------------------------------------ api ----
 // Every change to the open database carries the version this page loaded (If-Match). When the
-// file changed since (another tab, the CLI, Carvepath), the server refuses with 409 and writes
+// file changed since (another tab, the CLI, SolidCraft), the server refuses with 409 and writes
 // nothing, instead of overwriting the other change.
 async function api(method, url, body, tag) {
   const headers = {};
@@ -630,7 +630,7 @@ function editorHtml(t, groupName) {
       <div class="frow single">
         <label class="f">Notes<textarea id="f-notes" rows="3">${esc(t.notes || "")}</textarea></label>
       </div>
-      ${isAdd ? "" : `<div class="frow single"><label class="f">Id <span class="hint">Carvepath's toolpaths refer to this; it never changes</span><div class="idchip">${esc(t.id)}</div></label></div>`}
+      ${isAdd ? "" : `<div class="frow single"><label class="f">Id <span class="hint">SolidCraft's designs link to this; it never changes</span><div class="idchip">${esc(t.id)}</div></label></div>`}
     </section>
 
     <section style="grid-column: 1 / -1">
@@ -794,7 +794,7 @@ function bindEditor() {
   bindHead({ save, copy: duplicateTool, del: deleteTool });
   $("#btnAddCut")?.addEventListener("click", () => {
     // A new laser row starts at the host's starter figures — full power, air on, two passes —
-    // so it saves as a row Carvepath's laser branch accepts; the router's defaults are unchanged.
+    // so it saves as a row SolidCraft Routing's laser branch accepts; the router's defaults are unchanged.
     const laser = $("#f-kind")?.value === "laser";
     const row = laser
       ? { fresh: true, material: "", machine: "", pass_depth: 1.5, stepover: 0.4, rpm: 18000, feed: 300, plunge_feed: 300, power_pct: 100, passes: 2, air_assist: true }
@@ -860,7 +860,7 @@ function collectSpec() {
     // The file's row first, so anything a newer version adds rides along unchanged; the inputs
     // then overwrite what they do show — the router's seven fields and a laser's power, passes
     // and air assist. Hidden fields keep their values: a row carries every field when its kind
-    // changes, and the server judges a laser's row by Carvepath's laser branch.
+    // changes, and the server judges a laser's row by SolidCraft Routing's laser branch.
     const { fresh, ...keep } = JSON.parse(row.dataset.o);
     // Its machine and material change only when another was picked: name and id together.
     if (fresh || use.moved) { keep.machine = use.machine; keep.machine_id = use.id; }
@@ -878,10 +878,10 @@ function collectSpec() {
     }
     const passes = readNum(g("passes"), label("passes"), 0);
     if (!Number.isInteger(passes) || passes < 0) throw new Error(`${label("passes")}: ${passes} is not a whole number`);
-    // Passes run from 1 to 100 in Carvepath's tool commands. A row the file already carries
+    // Passes run from 1 to 100 in SolidCraft Routing's tool commands. A row the file already carries
     // with more stays as it is — the server only judges a row newly given — so this is for a
     // row the user changed or added, in the server's own words.
-    if (passes > 100 && keep.passes !== passes) throw new Error(`${label("passes")}: passes run from 1 to 100 in Carvepath, not ${passes}`);
+    if (passes > 100 && keep.passes !== passes) throw new Error(`${label("passes")}: passes run from 1 to 100 in SolidCraft Routing, not ${passes}`);
     // On a laser the router's four fields are hidden: they keep the file's number rather than
     // being asked of a field the user cannot see — clearing RPM, then switching to laser, keeps
     // the file's rpm instead of an "RPM is empty" refusal. The feed is the laser's own cutting
@@ -901,7 +901,7 @@ function collectSpec() {
     return { at: n.at ?? Infinity, n: { ...on, number } };
   })).sort((a, b) => (a.at === b.at ? 0 : a.at - b.at)).map((x) => x.n);
   const flutes = readNum($("#f-flutes"), "Flutes");
-  // A laser needs no flutes — Carvepath's laser branch skips the flute rule, as Geometry's
+  // A laser needs no flutes — SolidCraft Routing's laser branch skips the flute rule, as Geometry's
   // own check does; a cutter still needs at least one.
   if (!Number.isInteger(flutes) || flutes < (kind === "laser" ? 0 : 1)) {
     throw new Error(kind === "laser" ? "Flutes must be a whole number, 0 or more" : "Flutes must be a whole number, 1 or more");
@@ -1328,7 +1328,7 @@ async function restoreMatStarters() {
   } catch (e) { if (!(await onMatConflict(e))) toast(String(e.message || e), true); }
 }
 
-// The open database's own material list — Carvepath's interface, kept as it was.
+// The open database's own material list — SolidCraft Routing's interface, kept as it was.
 function renderMaterials() {
   $("#libMatHead").textContent = `${baseName(dbName)}'s material list`;
   $("#materialList").innerHTML = (db.materials || []).map((m) => `
@@ -1621,7 +1621,7 @@ $("#fileOpen").addEventListener("change", async () => {
   if (!file) return;
   try {
     // A Vectric tool database is an SQLite file: it goes as base64, and becomes a new
-    // Carvepath database named after it.
+    // tool library named after it.
     const head = new Uint8Array(await file.slice(0, 16).arrayBuffer());
     const vectric = /\.vtdb$/i.test(file.name) || new TextDecoder().decode(head).startsWith("SQLite format 3");
     const name = file.name.replace(/\.(json|vtdb)$/i, "");

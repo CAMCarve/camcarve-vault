@@ -1,6 +1,6 @@
 //! The local web UI: a std-only HTTP server bound to 127.0.0.1, serving a single-page app and
 //! a small JSON API. Every mutation goes through the same `ops` functions the CLI uses, so the
-//! UI can never produce a file Carvepath would refuse — and the checks run before every write.
+//! UI can never produce a file SolidCraft Routing would refuse — and the checks run before every write.
 //!
 //! Binding to 127.0.0.1 keeps other machines out, but not other web pages in the user's own
 //! browser. So every request must name this server in its `Host` (which defeats DNS
@@ -16,7 +16,7 @@
 //!                                      reply adds "tools" (how many) and "notes" (what was left out)
 //!   DELETE /api/db/NAME                remove the file
 //!   POST   /api/db/NAME/rename         {"name"}                     change the database's file name
-//!   GET    /api/db/NAME                the whole library, as Carvepath writes it (ETag: its version)
+//!   GET    /api/db/NAME                the whole library, as SolidCraft Routing writes it (ETag: its version)
 //!   POST   /api/db/NAME/add            add a tool   (ToolSpec)      -> {"id"}
 //!   PUT    /api/db/NAME/tool           edit a tool  {"id", spec}
 //!   POST   /api/db/NAME/delete         {"id"}
@@ -58,7 +58,7 @@
 //!                                      name-list gaps (Coherence)
 //!
 //! A request that changes a database may send `If-Match` with the ETag its page loaded; when
-//! the file has changed since (another tab, the CLI, Carvepath), it is refused with 409 and
+//! the file has changed since (another tab, the CLI, SolidCraft Routing), it is refused with 409 and
 //! nothing is written.
 
 use std::io::{BufRead, BufReader, Read, Write};
@@ -335,7 +335,7 @@ fn from_value<T: serde::de::DeserializeOwned>(v: serde_json::Value) -> Result<T,
 }
 
 /// A laser's figures where the body left the field out: full power, one pass — the figures
-/// Carvepath gives a new laser's, and the same reason the command line's `laser_figures` gives
+/// SolidCraft Routing gives a new laser's, and the same reason the command line's `laser_figures` gives
 /// them. A field the body gives as 0 stays 0 for the row's own check to refuse: the page always
 /// sends numbers, so a 0 from it is the user's own, and an entered value is never changed
 /// without approval. A laser's speed has no such figure: a row the body left without one is
@@ -399,7 +399,7 @@ fn route(dir: &Path, req: &Request, segs: &[&str]) -> ApiResult {
         }
         ("POST", ["api", "db", name, "add"]) => {
             let mut v: serde_json::Value = body(req)?;
-            // A laser's fields the body left out take Carvepath's figures; an add with no kind
+            // A laser's fields the body left out take SolidCraft Routing's figures; an add with no kind
             // is a cutter's, as in ops::add.
             let kind = v.get("kind").and_then(|k| serde_json::from_value::<ToolKind>(k.clone()).ok()).unwrap_or(ToolKind::EndMill);
             if kind == ToolKind::Laser {
@@ -558,7 +558,7 @@ struct NewDb {
 #[derive(Deserialize)]
 struct ImportBody {
     name: String,
-    /// A Carvepath database's JSON text.
+    /// A tool library's JSON text.
     #[serde(default)]
     content: String,
     /// Or a Vectric tool database (.vtdb), base64.
@@ -683,7 +683,7 @@ fn get_db(dir: &Path, name: &str) -> Result<(serde_json::Value, String), ApiErro
 fn changed(path: &Path) -> ApiError {
     ApiError(
         "409 Conflict",
-        format!("{} has changed since this page loaded it (another tab, the command line, or Carvepath); nothing was saved", file_name(path)),
+        format!("{} has changed since this page loaded it (another tab, the command line, or SolidCraft); nothing was saved", file_name(path)),
     )
 }
 

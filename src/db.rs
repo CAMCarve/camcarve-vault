@@ -1,11 +1,11 @@
-//! The Carvepath tool database file format.
+//! SolidCraft Routing's tool library file format.
 //!
-//! This mirrors, field for field and default for default, what Carvepath 0.5.0's engine writes
-//! and reads (`carvepath` repo, `crates/engine/src/library.rs`, plus the `ToolKind` and
-//! `JobUnits` enums in `ops.rs` and `setup.rs`). A file written here opens in Carvepath's Tool
-//! Database panel, and vice versa. If Carvepath ever changes the format, this is the file to
-//! change with it — hence the deliberate duplication: this tool is standalone and does not, and
-//! must not, depend on the carvepath tree.
+//! This mirrors, field for field and default for default, what SolidCraft Routing writes and
+//! reads (`crates/feature-routing/src/library.rs`, which took the format over from Carvepath
+//! 0.5.0's engine). A file written here opens in SolidCraft Routing's Tool Library panel, and vice
+//! versa. If SolidCraft Routing ever changes the format, this is the file to change with it —
+//! hence the deliberate duplication: this tool is standalone and does not, and must not, depend on
+//! SolidCraft's tree.
 //!
 //! The file is one JSON object: a version, the material and machine names used across the
 //! database, and groups of tools. Every tool keeps its exact geometry, cutting data (pass depth,
@@ -18,10 +18,11 @@ pub type Extra = serde_json::Map<String, serde_json::Value>;
 
 /// The format version written; older files are read and upgraded, newer ones refused.
 pub const VERSION: u32 = 1;
-/// The file name Carvepath's plugin gives the default database in its library folder.
+/// The file the command line works on when none is named: the name the Carvepath plugins gave
+/// their default database.
 pub const DEFAULT_FILE: &str = "carvepath-tools.json";
 
-/// What a cutter is, by shape. The words are the ones Carvepath writes (serde snake_case).
+/// What a cutter is, by shape. The words are the ones SolidCraft Routing writes (serde snake_case).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub enum ToolKind {
@@ -119,13 +120,13 @@ impl Units {
 #[derive(Debug, Clone, PartialEq, Deserialize, Serialize)]
 #[serde(default)]
 pub struct Cutting {
-    /// The material's name: the label Carvepath reads.
+    /// The material's name: the label SolidCraft Routing reads.
     pub material: String,
     /// The material's hidden id in the material database (SolidCraft writes it): when set, the
     /// row is that material's whatever it is named now; a row without one goes by its name.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub material_id: Option<String>,
-    /// The machine's name: the label Carvepath reads.
+    /// The machine's name: the label SolidCraft Routing reads.
     pub machine: String,
     /// The machine's hidden id in SolidCraft's machine library, as `material_id`.
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -133,7 +134,7 @@ pub struct Cutting {
     /// Deepest cut per pass, mm.
     pub pass_depth: f64,
     /// Stepover, a fraction of the diameter; a tapered ball nose's, of its ball tip's diameter
-    /// (2 x tip_radius), as Carvepath reads it.
+    /// (2 x tip_radius), as SolidCraft Routing reads it.
     pub stepover: f64,
     pub rpm: f64,
     /// Feed and plunge rates, mm/min.
@@ -148,7 +149,7 @@ pub struct Cutting {
     /// Laser: air assist on.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub air_assist: bool,
-    /// Fields this version of the Vault doesn't know (written by a newer Carvepath), kept as they
+    /// Fields this version of the Vault doesn't know (written by a newer SolidCraft), kept as they
     /// were so a save here never drops them.
     #[serde(flatten)]
     pub extra: Extra,
@@ -163,9 +164,9 @@ fn is_zero_u32(v: &u32) -> bool {
 }
 
 impl Cutting {
-    /// Whether this row can cut — Carvepath's own checks, for the tool's kind. A router row
-    /// needs positive speeds, feeds and pass depth (Carvepath's own check), and a stepover
-    /// above 0 and at most the whole diameter, which Carvepath doesn't check. A laser row needs
+    /// Whether this row can cut — SolidCraft Routing's own checks, for the tool's kind. A router row
+    /// needs positive speeds, feeds and pass depth (SolidCraft Routing's own check), and a stepover
+    /// above 0 and at most the whole diameter, which SolidCraft Routing doesn't check. A laser row needs
     /// its speed above 0 and a power above 0 and at most 100% — nothing spins or plunges, so
     /// rpm, plunge and pass depth mean nothing for it and the router strictness does not apply.
     pub fn validate(&self, kind: ToolKind) -> Result<(), String> {
@@ -213,7 +214,7 @@ pub struct Number {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub machine_id: Option<String>,
     pub number: u32,
-    /// Fields this version of the Vault doesn't know (written by a newer Carvepath), kept as they
+    /// Fields this version of the Vault doesn't know (written by a newer SolidCraft), kept as they
     /// were so a save here never drops them.
     #[serde(flatten)]
     pub extra: Extra,
@@ -243,17 +244,17 @@ pub struct Geometry {
     pub flutes: u32,
     /// Cutting length, mm (0: not known).
     pub flute_length: f64,
-    /// Fields this version of the Vault doesn't know (written by a newer Carvepath), kept as they
+    /// Fields this version of the Vault doesn't know (written by a newer SolidCraft), kept as they
     /// were so a save here never drops them.
     #[serde(flatten)]
     pub extra: Extra,
 }
 
 impl Geometry {
-    /// Whether this is a shape a cutter can have. Stricter than Carvepath's `check` (which asks
+    /// Whether this is a shape a cutter can have. Stricter than SolidCraft Routing's `check` (which asks
     /// only for a diameter and a flute — and for a laser, neither): a 0° V-bit or a tip wider
     /// than the tool would give toolpaths that are wrong without anything saying so. A laser
-    /// needs no flute, as Carvepath's laser branch says.
+    /// needs no flute, as SolidCraft Routing's laser branch says.
     pub fn validate(&self) -> Result<(), String> {
         let finite_non_neg = [
             ("the diameter", self.diameter),
@@ -271,7 +272,7 @@ impl Geometry {
         if self.diameter <= 0.0 {
             return Err("the diameter must be above 0".into());
         }
-        // A laser has no flutes: Carvepath's laser branch skips the flute rule, and its starter
+        // A laser has no flutes: SolidCraft Routing's laser branch skips the flute rule, and its starter
         // laser passes `check` with flutes 0.
         if self.flutes == 0 && self.kind != ToolKind::Laser {
             return Err("it needs at least one flute".into());
@@ -317,7 +318,7 @@ impl Default for Geometry {
 #[serde(default)]
 #[derive(Default)]
 pub struct LibTool {
-    /// Stable id: Carvepath's toolpaths refer to it. Never reuse one.
+    /// Stable id: SolidCraft's designs link to it. Never reuse one.
     pub id: String,
     pub name: String,
     pub notes: String,
@@ -328,15 +329,15 @@ pub struct LibTool {
     /// worked out from the name, so a "1/4 in" tool reads as inches.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub units: Option<Units>,
-    /// Fields this version of the Vault doesn't know (written by a newer Carvepath), kept as they
+    /// Fields this version of the Vault doesn't know (written by a newer SolidCraft), kept as they
     /// were so a save here never drops them.
     #[serde(flatten)]
     pub extra: Extra,
 }
 
 impl LibTool {
-    /// The units its sizes are shown in: its own, else inches when its name says so. The same
-    /// heuristic Carvepath applies, kept for display only.
+    /// The units its sizes are shown in: its own, else inches when its name says so. The
+    /// same heuristic as SolidCraft Routing's `LibTool::units`, kept for display only.
     pub fn units_shown(&self) -> Units {
         self.units.unwrap_or_else(|| {
             let n = format!(" {} ", self.name.to_lowercase());
@@ -349,7 +350,9 @@ impl LibTool {
     }
 
     /// The cutting data for a material on a machine: that pair, else that material on any
-    /// machine, else the first entry, else defaults. Same lookup Carvepath uses.
+    /// machine, else the first entry, else defaults. SolidCraft Routing's own lookup differs: it also
+    /// goes by ids and by the material a material cuts like, and never cuts with another material's
+    /// row.
     pub fn cutting_for(&self, material: &str, machine: &str) -> Cutting {
         let eq = |a: &str, b: &str| a.eq_ignore_ascii_case(b);
         self.cutting
@@ -382,7 +385,7 @@ impl LibTool {
 pub struct Group {
     pub name: String,
     pub tools: Vec<LibTool>,
-    /// Fields this version of the Vault doesn't know (written by a newer Carvepath), kept as they
+    /// Fields this version of the Vault doesn't know (written by a newer SolidCraft), kept as they
     /// were so a save here never drops them.
     #[serde(flatten)]
     pub extra: Extra,
@@ -395,7 +398,7 @@ pub struct Library {
     pub materials: Vec<String>,
     pub machines: Vec<String>,
     pub groups: Vec<Group>,
-    /// Fields this version of the Vault doesn't know (written by a newer Carvepath), kept as they
+    /// Fields this version of the Vault doesn't know (written by a newer SolidCraft), kept as they
     /// were so a save here never drops them.
     #[serde(flatten)]
     pub extra: Extra,
@@ -431,7 +434,7 @@ impl Library {
     }
 
     /// A tool by id, by name (any case), or by its number on `machine` ("1", "T1", "t1", "#1").
-    /// The same resolution Carvepath's panel uses, so a key that works there works here.
+    /// The same resolution SolidCraft Routing's panel uses, so a key that works there works here.
     pub fn find(&self, key: &str, machine: &str) -> Option<&LibTool> {
         let key = key.trim();
         let by = |f: &dyn Fn(&LibTool) -> bool| self.tools().map(|(_, t)| t).find(|t| f(t));
@@ -496,13 +499,13 @@ impl Library {
         Ok(lib)
     }
 
-    /// The file's text, byte-identical in shape to what Carvepath writes (pretty JSON, no
+    /// The file's text, byte-identical in shape to what SolidCraft Routing writes (pretty JSON, no
     /// trailing newline).
     pub fn to_text(&self) -> Result<String, String> {
         serde_json::to_string_pretty(self).map_err(|e| format!("the database can't be written: {e}"))
     }
 
-    /// The checks Carvepath's own `Library::check` makes. Anything that would make Carvepath
+    /// The checks SolidCraft Routing's own `Library::check` makes. Anything that would make SolidCraft Routing
     /// refuse the file is caught here, before it is written.
     pub fn check(&self) -> Result<(), String> {
         let mut ids = std::collections::BTreeSet::new();
@@ -518,7 +521,7 @@ impl Library {
                 return Err(format!("{}: the diameter must be above 0", t.name));
             }
             if g.kind == ToolKind::Laser {
-                // Carvepath's laser branch: a row needs its speed above 0 and a power above 0
+                // SolidCraft Routing's laser branch: a row needs its speed above 0 and a power above 0
                 // and at most 100%. The flute rule and the router fields below do not apply to
                 // a laser — it has no flutes, and nothing spins or plunges.
                 for c in &t.cutting {
@@ -540,7 +543,7 @@ impl Library {
         Ok(())
     }
 
-    /// Everything questionable that `check` lets through, because Carvepath itself accepts it:
+    /// Everything questionable that `check` lets through, because SolidCraft Routing itself accepts it:
     /// shapes no cutter has, cutting data that can't cut, two tools under one name, and two
     /// tools under one number on a machine. `camcarve-vault check` reports these; the Vault refuses to
     /// make any of them, but leaves existing ones for the user to fix.
@@ -554,19 +557,19 @@ impl Library {
             }
             for c in &t.cutting {
                 // Each row is judged by its tool's kind: a laser's speed and power, a router's
-                // feeds, speed, pass depth and stepover. Passes beyond the 1 to 100 Carvepath's
+                // feeds, speed, pass depth and stepover. Passes beyond the 1 to 100 SolidCraft Routing's
                 // tool commands take are left as the file has them — a page or an edit sends a
                 // row back as it is — but reported, for the user to put right.
                 if let Err(e) = c.validate(t.geometry.kind) {
                     out.push(format!("{} ({}, {}): {e}", t.name, c.material, c.machine));
                 }
                 if c.passes > 100 {
-                    out.push(format!("{} ({}, {}): passes run from 1 to 100 in Carvepath, not {}", t.name, c.material, c.machine, c.passes));
+                    out.push(format!("{} ({}, {}): passes run from 1 to 100 in SolidCraft Routing, not {}", t.name, c.material, c.machine, c.passes));
                 }
             }
             let lower = t.name.to_lowercase();
             if let Some((_, first)) = names.iter().find(|(n, _)| *n == lower) {
-                out.push(format!("'{}' and '{}' share a name; Carvepath finds only the first by name", first, t.id));
+                out.push(format!("'{}' and '{}' share a name; SolidCraft Routing finds only the first by name", first, t.id));
             } else {
                 names.push((lower, &t.id));
             }
@@ -574,7 +577,7 @@ impl Library {
             for n in &t.numbers {
                 let m = n.machine.to_lowercase();
                 if seen.contains(&m) {
-                    out.push(format!("{}: two numbers on {}; Carvepath uses only the first", t.name, n.machine));
+                    out.push(format!("{}: two numbers on {}; SolidCraft Routing uses only the first", t.name, n.machine));
                     continue;
                 }
                 seen.push(m.clone());

@@ -5,7 +5,7 @@
 //! The operations are stricter than `check` about what they make: no impossible geometry, no
 //! stepover outside (0, 1], no two tools under one name, and no two tools under one number on a
 //! machine. Existing problems in a file are left alone until the user touches them, so a file
-//! Carvepath wrote never becomes uneditable here.
+//! SolidCraft Routing wrote never becomes uneditable here.
 //!
 //! The last section holds the material database's operations — the same pattern against
 //! `&mut Materials`: every one leaves the database in a state `Materials::check` accepts.
@@ -26,8 +26,8 @@ pub const DEFAULT_GROUP: &str = "Ungrouped";
 // ------------------------------------------------------------------ parsing ----
 
 /// A `--cutting` spec as it was typed: the row it gives, and whether the spec gave its speed and
-/// the laser's power and passes. An empty field takes Carvepath's default, and on a laser's row
-/// the figures Carvepath gives a new laser's — full power, one pass — but only where the field
+/// the laser's power and passes. An empty field takes SolidCraft Routing's default, and on a laser's row
+/// the figures SolidCraft Routing gives a new laser's — full power, one pass — but only where the field
 /// was really empty: a power or passes typed as 0 is refused, and the two look alike once both
 /// are numbers, so the typing is kept until the tool's kind says which figures a field takes
 /// (the command line's `laser_figures`, the server's `laser_defaults`). A laser's speed has no
@@ -40,7 +40,7 @@ pub struct ParsedCutting {
 }
 
 /// One `--cutting` spec: the seven router fields, and — for a laser's row — its power, passes
-/// and air assist after them. Empty fields take Carvepath's defaults — except a laser's speed,
+/// and air assist after them. Empty fields take SolidCraft Routing's defaults — except a laser's speed,
 /// which has none of its own: `laser_figures` refuses a laser row without it. Whether the row
 /// can cut is the tool's kind's question — a laser's speed and power, a router's feeds, speed,
 /// pass depth and stepover — and `add`/`edit` ask it where the kind is known (`new_cutting`),
@@ -223,8 +223,9 @@ fn check_numbers(before: &[Number], nums: &[Number]) -> Result<(), String> {
 }
 
 /// A tool's numbers, `after` a change from `before`: one number per machine, and every number
-/// it newly takes free on that machine. Carvepath finds tools by number, so two tools under T3
-/// on one machine would put the wrong cutter in the spindle. A clash the tool already had is
+/// it newly takes free on that machine. Two tools under T3 on one machine
+/// would put the wrong cutter in the spindle, and SolidCraft Routing refuses to open or save such a
+/// library. A clash the tool already had is
 /// left for the user to fix, so it doesn't block unrelated edits.
 fn check_new_numbers(lib: &Library, own_id: Option<&str>, before: &[Number], after: &[Number]) -> Result<(), String> {
     for (i, n) in after.iter().enumerate() {
@@ -245,9 +246,9 @@ fn check_new_numbers(lib: &Library, own_id: Option<&str>, before: &[Number], aft
 /// The cutting rows a tool takes from `rows`, judged before anything is written: the ones it
 /// doesn't already carry in `before` are new. Every new row is judged by the tool's kind: a
 /// laser's speed and power, a router's feeds, speed, pass depth and stepover — and a laser's
-/// passes stay within the 1 to 100 Carvepath's tool commands take; a cutter's passes are left as
+/// passes stay within the 1 to 100 SolidCraft Routing's tool commands take; a cutter's passes are left as
 /// the file has them, for a cutter that holds more than 100 from its time as a laser is still a
-/// cutter's row to edit. A field left empty took Carvepath's figure at the door (the command
+/// cutter's row to edit. A field left empty took SolidCraft Routing's figure at the door (the command
 /// line's `laser_figures`, the server's `laser_defaults`) — except a laser's speed, which is
 /// refused there — so a laser row's 0 for power or passes here was typed: an entered value is
 /// never changed without approval, nor saved as a different one. A row the tool already carried
@@ -258,7 +259,7 @@ fn new_cutting(kind: ToolKind, before: &[Cutting], rows: &[Cutting]) -> Result<V
     for c in out.iter_mut().filter(|c| !before.contains(c)) {
         c.validate(kind).map_err(|e| format!("cutting data for {}, {}: {e}", or_any(&c.material), or_any(&c.machine)))?;
         if kind == ToolKind::Laser && !(1..=100).contains(&c.passes) {
-            return Err(format!("cutting data for {}: passes run from 1 to 100 in Carvepath, not {}", or_any(&c.material), c.passes));
+            return Err(format!("cutting data for {}: passes run from 1 to 100 in SolidCraft Routing, not {}", or_any(&c.material), c.passes));
         }
     }
     Ok(out)
@@ -430,7 +431,7 @@ pub fn copy(lib: &mut Library, key: &str, machine: &str, as_name: Option<&str>, 
     Ok(t.id)
 }
 
-/// Add an empty group by name. A group is only a label tools are shelved under, and Carvepath's
+/// Add an empty group by name. A group is only a label tools are shelved under, and SolidCraft Routing's
 /// checks say nothing about emptiness, so a name can exist before its first tool does.
 pub fn add_group(lib: &mut Library, name: &str) -> Result<(), String> {
     let name = name.trim();
@@ -468,8 +469,8 @@ pub fn material_uses(lib: &Library, material: &str) -> usize {
     lib.tools().map(|(_, t)| t.cutting.iter().filter(|c| c.material.eq_ignore_ascii_case(material)).count()).sum()
 }
 
-/// Add a material by name. The list is what Carvepath's Tool Database panel offers as the job's
-/// Material, so a material can be listed before any tool has cutting data for it.
+/// Add a material by name to the database's own list, so a material can be listed before any
+/// tool has cutting data for it.
 pub fn add_material(lib: &mut Library, name: &str) -> Result<(), String> {
     let name = name.trim();
     if name.is_empty() {
@@ -482,8 +483,7 @@ pub fn add_material(lib: &mut Library, name: &str) -> Result<(), String> {
     lib.check()
 }
 
-/// Remove a material by name, with every tool's cutting data for it: rows for a material that
-/// isn't listed could no longer be picked in Carvepath. Returns how many rows went. Tools
+/// Remove a material by name, with every tool's cutting data for it. Returns how many rows went. Tools
 /// themselves are never removed, even one left with no cutting data.
 pub fn remove_material(lib: &mut Library, name: &str) -> Result<usize, String> {
     let name = name.trim();
@@ -514,7 +514,7 @@ pub struct ImportReport {
 }
 
 /// Merge every tool of `other` into `lib`. Ids that would collide (or are empty) get a fresh
-/// one — Carvepath's toolpaths refer to ids, so an imported tool must keep a distinct one. Names
+/// one — SolidCraft's designs link to ids, so an imported tool must keep a distinct one. Names
 /// that would collide get " (imported)", and numbers already taken on a machine are left off,
 /// so the merged database keeps one tool per name and per number. Tools land in `group_pref`,
 /// else their group of origin, else "Imported".

@@ -9,6 +9,7 @@ copyright 2026 CAMCarve, used under the Apache License 2.0. Its viewBox window
 was widened, so the whole of the original artwork shows, and its title is this product's; every
 path is unchanged.
 
-CAMCarve Vault deliberately mirrors the checks of Carvepath's engine, so that the two tools
-refuse the same files for the same reasons, and duplicates its knowledge of the file
-format on purpose. Carvepath is not part of CAMCarve Vault and does not endorse it.
+CAMCarve Vault deliberately mirrors the checks of SolidCraft Routing (SolidCraft's ROUTING tab,
+which took them over from Carvepath's engine), so that the two refuse the same files for the same
+reasons, and duplicates its knowledge of the file format on purpose. CAMCarve Vault is a separate
+program: neither SolidCraft nor Carvepath is part of it, and neither endorses it.

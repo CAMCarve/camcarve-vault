@@ -10,7 +10,7 @@ use camcarve_vault::machines::{Dialect, Machine, Machines, ProgramUnits, Spindle
 use camcarve_vault::ops::{self, ToolSpec};
 
 const USAGE: &str = "\
-CAMCarve Vault — manage Carvepath tool databases, machines and materials
+CAMCarve Vault — manage SolidCraft Routing's tool libraries, machines and materials
 
 usage:
   camcarve-vault init    [FILE] [--empty] [--force]     make a new database (starter set, or --empty)
@@ -127,7 +127,7 @@ options for add and edit:
                          carries three more fields — its power, passes and air
                          assist (yes or no), refused on a cutter's row; a laser
                          needs its speed, and an empty power takes 100% and empty
-                         passes 1, as Carvepath gives a new laser's — a power or
+                         passes 1, as SolidCraft Routing gives a new laser's — a power or
                          passes typed as 0 is refused:
                          --cutting \"MDF,My laser,,,,300,,100,2,yes\"
   --number SPEC          tool number, repeatable: machine,number (1..=9999)
@@ -392,7 +392,7 @@ fn tool_spec(cli: &Cli, before_kind: Option<ToolKind>) -> Result<ToolSpec, Strin
         Some(f) => Some(f.trim().parse::<u32>().map_err(|_| format!("--flutes '{f}' is not a whole number"))?),
     };
     let cutting = cli.all("cutting").into_iter().map(ops::parse_cutting).collect::<Result<Vec<_>, _>>()?;
-    // A laser's fields left empty take the figures Carvepath gives a new laser's — full power,
+    // A laser's fields left empty take the figures SolidCraft Routing gives a new laser's — full power,
     // one pass — here, where --kind (or the tool's kind before an edit) says the tool is a
     // laser's. A field given as 0 keeps its 0, for the row's own check to refuse.
     let cutting = laser_figures(kind.or(before_kind).unwrap_or(ToolKind::EndMill), cutting)?;
@@ -440,7 +440,7 @@ fn save(path: &Path, lib: &Library) -> Result<(), String> {
 
 // ---------------------------------------------------------------- commands ----
 
-/// The id of the tool `key` names. With `--machine`, exactly Carvepath's resolution: id, name
+/// The id of the tool `key` names. With `--machine`, exactly SolidCraft Routing's resolution: id, name
 /// (any case), or that machine's number. Without one, a bare number ("9", "T9", "#9") still
 /// works when exactly one tool carries it on any machine; an ambiguous number says so.
 fn resolve_id(lib: &Library, cli: &Cli, key: &str) -> Result<String, String> {
@@ -586,7 +586,7 @@ fn cmd_show(cli: &Cli) -> Result<ExitCode, String> {
         println!("notes:   {}", t.notes);
     }
     if t.cutting.is_empty() {
-        println!("cutting data: none (Carvepath will use its defaults)");
+        println!("cutting data: none (SolidCraft Routing won't export G-code with this tool until it has some)");
     } else if g.kind == ToolKind::Laser {
         // A laser row carries its speed, power, passes and air assist; rpm, plunge and pass
         // depth mean nothing for it, so the table shows what the row has.
@@ -626,7 +626,7 @@ fn cmd_show(cli: &Cli) -> Result<ExitCode, String> {
 }
 
 /// The laser's figures where a `--cutting` field was left empty or absent: full power, one
-/// pass — the figures Carvepath gives a new laser's, and the same reason the server's
+/// pass — the figures SolidCraft Routing gives a new laser's, and the same reason the server's
 /// `laser_defaults` gives them over HTTP. A laser's speed has no such figure: a row left
 /// without one is refused here, for the router's default feed is three to five times a
 /// laser's speed and a row saved at it would cut wrong. Only an empty field takes the
@@ -693,7 +693,7 @@ fn cmd_edit(cli: &Cli) -> Result<ExitCode, String> {
     let (path, key) = cli.file_and_key()?;
     let mut lib = load(&path)?;
     let id = resolve_id(&lib, cli, key)?;
-    // The tool's kind before this edit — so a laser's fields left empty take Carvepath's
+    // The tool's kind before this edit — so a laser's fields left empty take SolidCraft Routing's
     // figures in the spec even when --kind is not given.
     let before_kind = lib.find(&id, "").map(|t| t.geometry.kind).unwrap_or(ToolKind::EndMill);
     let s = tool_spec(cli, Some(before_kind))?;
@@ -746,7 +746,7 @@ fn cmd_import(cli: &Cli) -> Result<ExitCode, String> {
         v.library
     } else {
         if cli.get("machine").is_some() {
-            return Err("--machine is for a Vectric .vtdb; a Carvepath database keeps its own machines".into());
+            return Err("--machine is for a Vectric .vtdb; a SolidCraft tool library keeps its own machines".into());
         }
         Library::parse(&String::from_utf8_lossy(&bytes)).map_err(|e| format!("{other}: {e}"))?
     };
@@ -801,7 +801,7 @@ fn cmd_check(cli: &Cli) -> Result<ExitCode, String> {
     let lib = load(&path)?;
     lib.check()?;
     println!("OK: {} tools in {} groups ({} materials, {} machines)", lib.tool_count(), lib.groups.len(), lib.materials.len(), lib.machines.len());
-    // Carvepath opens the file, but these are worth fixing; they don't change the exit code.
+    // Worth fixing, but not refused here: they don't change the exit code.
     for w in lib.warnings() {
         println!("warning: {w}");
     }

@@ -270,9 +270,10 @@ fn a_copy_joining_the_folder_gives_up_a_hidden_id_already_here() {
         let v: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(dir.join(file)).expect("read")).expect("json");
         v.get("id").and_then(|i| i.as_str()).map(str::to_string)
     };
-    // A copy of it, edited, under another name: it joins without the id.
+    // A copy of it, edited, under another name: it joins with an id of its own.
     assert_eq!(pick("copy", lib("AAAA", "3 mm ball"))["name"], "copy.json");
-    assert_eq!(id_of("copy.json"), None, "two files with one id would be one database");
+    let copy = id_of("copy.json").expect("an id");
+    assert!(camcarve_vault::ids::is_guid(&copy), "two files with one id would be one database: {copy}");
     assert_eq!(id_of("shop.json").as_deref(), Some("AAAA"), "the folder's keeps its own");
     // A database from elsewhere with an id nothing here has keeps it.
     assert_eq!(pick("other", lib("BBBB", "1 mm engraver"))["name"], "other.json");
@@ -1265,5 +1266,65 @@ fn a_tool_sent_back_keeps_its_links_to_records_that_are_gone() {
     let after = get_json(port, "/api/db/shop");
     let t = find_tool(&after, id.as_str().expect("id"));
     assert_eq!((&t["cutting"], &t["numbers"], &t["notes"]), (&cutting, &numbers, &"n".into()));
+    let _ = std::fs::remove_dir_all(dir);
+}
+
+/// The page of a tool loaded before SolidCraft renamed the machine sends its numbers under the old
+/// name, with the machine's id: they are the renamed machine's all the same.
+#[test]
+fn a_number_is_checked_by_its_machines_id() {
+    let dir = temp_dir("numberids");
+    std::fs::write(dir.join("machines.json"), camcarve_vault::starter::MACHINES.replace("Generic GRBL router", "Shop router")).expect("write");
+    let port = start(dir.clone());
+    let (status, body) = req(port, "POST", "/api/new", Some(r#"{"name": "shop", "starter": true}"#));
+    assert_eq!(status, 200, "{body}");
+    let id = find_tool(&get_json(port, "/api/db/shop"), "1/4 in end mill")["id"].clone();
+    let put = |numbers: serde_json::Value| {
+        let spec = serde_json::json!({ "numbers": numbers, "replace_numbers": true });
+        req(port, "PUT", "/api/db/shop/tool", Some(&serde_json::json!({ "id": id, "spec": spec }).to_string()))
+    };
+    let on = |machine: &str, id: Option<String>, number: u32| match id {
+        Some(id) => serde_json::json!({ "machine": machine, "machine_id": id, "number": number }),
+        None => serde_json::json!({ "machine": machine, "number": number }),
+    };
+    let (status, body) = put(serde_json::json!([on("Generic GRBL router", Some(router_id()), 1)]));
+    assert!(status == 400 && body.contains("already '1/8 in end mill'"), "{status} {body}");
+    let (status, body) = put(serde_json::json!([on("Shop router", None, 1)]));
+    assert!(status == 400 && body.contains("already '1/8 in end mill'"), "{status} {body}");
+    // One tool, one number a machine, whichever name each goes under.
+    let (status, body) = put(serde_json::json!([on("Generic GRBL router", Some(router_id()), 70), on("Shop router", Some(router_id()), 71)]));
+    assert!(status == 400 && body.contains("one number per machine"), "{status} {body}");
+    // Another machine that shares the name is another machine.
+    let (status, body) = put(serde_json::json!([on("Shop router", Some("another".into()), 1)]));
+    assert_eq!(status, 200, "{body}");
+    let _ = std::fs::remove_dir_all(dir);
+}
+
+/// A machine links to its tool database by the database's id, so every way a database is made
+/// gives it one.
+#[test]
+fn a_new_database_has_an_id_a_machine_links_to_it_by() {
+    let dir = temp_dir("newdbid");
+    std::fs::write(dir.join("machines.json"), camcarve_vault::starter::MACHINES).expect("write");
+    let port = start(dir.clone());
+    let post_ok = |path: &str, body: serde_json::Value| {
+        let (status, reply) = req(port, "POST", path, Some(&body.to_string()));
+        assert_eq!(status, 200, "{path}: {reply}");
+        serde_json::from_str::<serde_json::Value>(&reply).expect("json")
+    };
+    post_ok("/api/new", serde_json::json!({ "name": "empty", "starter": false }));
+    post_ok("/api/new", serde_json::json!({ "name": "starter", "starter": true }));
+    post_ok("/api/import", serde_json::json!({ "name": "vectric", "vtdb": base64(include_bytes!("data/vectric-sample.vtdb")) }));
+    let ids: std::collections::BTreeSet<String> = ["empty", "starter", "vectric"]
+        .iter()
+        .map(|n| get_json(port, &format!("/api/db/{n}"))["id"].as_str().filter(|id| camcarve_vault::ids::is_guid(id)).expect("an id").to_string())
+        .collect();
+    assert_eq!(ids.len(), 3, "each its own");
+    // The link is the id, so it holds after the database's file is renamed.
+    post_ok("/api/machines/add", serde_json::json!({ "spec": { "name": "Mill", "spindle": true, "library": "empty" } }));
+    post_ok("/api/db/empty/rename", serde_json::json!({ "name": "renamed" }));
+    let machines = get_json(port, "/api/machines");
+    let mill = machines["machines"].as_array().expect("machines").iter().find(|m| m["name"] == "Mill").expect("added").clone();
+    assert_eq!(mill["library_id"], get_json(port, "/api/db/renamed")["id"]);
     let _ = std::fs::remove_dir_all(dir);
 }

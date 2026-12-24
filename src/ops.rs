@@ -175,9 +175,9 @@ fn apply_geometry(g: &mut Geometry, s: &ToolSpec) -> Result<(), String> {
     Ok(())
 }
 
-/// The smallest tool number in 1..=MAX not used by any tool on `machine`.
-fn free_number(lib: &Library, machine: &str) -> Option<u32> {
-    (1..=MAX_TOOL_NUMBER).find(|n| lib.tools().all(|(_, t)| t.number_on(machine) != Some(*n)))
+/// The smallest tool number in 1..=MAX not used by any tool on the machine `on` is for.
+fn free_number(lib: &Library, on: &Number) -> Option<u32> {
+    (1..=MAX_TOOL_NUMBER).find(|n| lib.tools().all(|(_, t)| t.number_beside(on) != Some(*n)))
 }
 
 fn name_taken(lib: &Library, name: &str, except_id: Option<&str>) -> bool {
@@ -214,7 +214,7 @@ fn check_numbers(before: &[Number], nums: &[Number]) -> Result<(), String> {
         if n.machine.trim().is_empty() {
             return Err(format!("tool number {} names no machine", n.number));
         }
-        let had = before.iter().any(|b| b.machine.eq_ignore_ascii_case(&n.machine) && b.number == n.number);
+        let had = before.iter().any(|b| b.same_machine(n) && b.number == n.number);
         if !had && (n.number == 0 || n.number > MAX_TOOL_NUMBER) {
             return Err(format!("tool numbers run from 1 to {MAX_TOOL_NUMBER}, not {}", n.number));
         }
@@ -229,14 +229,14 @@ fn check_numbers(before: &[Number], nums: &[Number]) -> Result<(), String> {
 /// left for the user to fix, so it doesn't block unrelated edits.
 fn check_new_numbers(lib: &Library, own_id: Option<&str>, before: &[Number], after: &[Number]) -> Result<(), String> {
     for (i, n) in after.iter().enumerate() {
-        if after[..i].iter().any(|m| m.machine.eq_ignore_ascii_case(&n.machine)) {
+        if after[..i].iter().any(|m| m.same_machine(n)) {
             return Err(format!("two tool numbers on {}; a tool has one number per machine", n.machine));
         }
-        let had = before.iter().any(|b| b.machine.eq_ignore_ascii_case(&n.machine) && b.number == n.number);
+        let had = before.iter().any(|b| b.same_machine(n) && b.number == n.number);
         if had {
             continue;
         }
-        if let Some((_, other)) = lib.tools().find(|(_, t)| Some(t.id.as_str()) != own_id && t.number_on(&n.machine) == Some(n.number)) {
+        if let Some((_, other)) = lib.tools().find(|(_, t)| Some(t.id.as_str()) != own_id && t.number_beside(n) == Some(n.number)) {
             return Err(format!("T{} on {} is already '{}'", n.number, n.machine, other.name));
         }
     }
@@ -300,7 +300,7 @@ pub fn add(lib: &mut Library, s: &ToolSpec) -> Result<String, String> {
     };
     if t.numbers.is_empty() {
         if let Some(machine) = machine_for(lib, &t) {
-            if let Some(n) = free_number(lib, &machine) {
+            if let Some(n) = free_number(lib, &Number::new(machine.as_str(), 0)) {
                 t.numbers.push(Number::new(machine, n));
             }
         }
@@ -365,7 +365,7 @@ pub fn edit(lib: &mut Library, key: &str, machine: &str, s: &ToolSpec) -> Result
         t.numbers = s.numbers.clone();
     } else {
         for n in &s.numbers {
-            match t.numbers.iter().position(|x| x.machine.eq_ignore_ascii_case(&n.machine)) {
+            match t.numbers.iter().position(|x| x.same_machine(n)) {
                 Some(i) => t.numbers[i] = n.clone(),
                 None => t.numbers.push(n.clone()),
             }
@@ -415,10 +415,10 @@ pub fn copy(lib: &mut Library, key: &str, machine: &str, as_name: Option<&str>, 
     let group = if group.is_empty() { DEFAULT_GROUP.to_string() } else { group };
     let mut numbers: Vec<Number> = Vec::new();
     for n in &t.numbers {
-        if numbers.iter().any(|m| m.machine.eq_ignore_ascii_case(&n.machine)) {
+        if numbers.iter().any(|m| m.same_machine(n)) {
             continue;
         }
-        if let Some(free) = free_number(lib, &n.machine) {
+        if let Some(free) = free_number(lib, n) {
             numbers.push(Number { number: free, ..n.clone() });
         }
     }
@@ -535,8 +535,7 @@ pub fn import(lib: &mut Library, other: &Library, group_pref: Option<&str>) -> R
         let before = t.numbers.len();
         let mut kept: Vec<Number> = Vec::new();
         for n in t.numbers {
-            let clash = kept.iter().any(|k| k.machine.eq_ignore_ascii_case(&n.machine))
-                || lib.tools().any(|(_, o)| o.number_on(&n.machine) == Some(n.number));
+            let clash = kept.iter().any(|k| k.same_machine(&n)) || lib.tools().any(|(_, o)| o.number_beside(&n) == Some(n.number));
             if !clash {
                 kept.push(n);
             }

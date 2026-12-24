@@ -6,6 +6,7 @@ use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
 use camcarve_vault::db::{Cutting, Library, ToolKind, Units, DEFAULT_FILE, OLD_DEFAULT_FILE};
+use camcarve_vault::links;
 use camcarve_vault::machines::{Dialect, Machine, Machines, ProgramUnits, SpindleStart, ToolChange, MACHINES_FILE};
 use camcarve_vault::ops::{self, ToolSpec};
 
@@ -446,6 +447,14 @@ fn load(path: &Path) -> Result<Library, String> {
     }
 }
 
+/// [`load`] for a command that changes the database: its tool numbers under their machines' ids
+/// and present names, as the folder's machine library has them.
+fn load_to_edit(path: &Path) -> Result<Library, String> {
+    let mut lib = load(path)?;
+    links::link_numbers(&mut lib, &links::Known::beside(path));
+    Ok(lib)
+}
+
 /// Check, link to the folder's materials and machines, then write atomically (see
 /// `camcarve_vault::store::save_edited`).
 fn save(path: &Path, lib: &Library) -> Result<(), String> {
@@ -481,9 +490,10 @@ fn cmd_init(cli: &Cli) -> Result<ExitCode, String> {
         return Err(format!("{} already exists; pass --force to replace it", path.display()));
     }
     let lib = if cli.has("empty") { Library::default() } else { camcarve_vault::starter::starter() };
-    // A new database is the starter set as SolidCraft writes it.
-    camcarve_vault::store::save(&path, &lib)?;
-    println!("{} — {} tools in {} groups", path.display(), lib.tool_count(), lib.groups.len());
+    // A new database is the starter set as SolidCraft writes it, with an id of its own.
+    let (tools, groups) = (lib.tool_count(), lib.groups.len());
+    camcarve_vault::store::save_new(&path, lib)?;
+    println!("{} — {} tools in {} groups", path.display(), tools, groups);
     Ok(ExitCode::SUCCESS)
 }
 
@@ -694,7 +704,7 @@ fn reject_laser_fields(kind: ToolKind, cutting: &[Cutting]) -> Result<(), String
 
 fn cmd_add(cli: &Cli) -> Result<ExitCode, String> {
     let path = cli.file();
-    let mut lib = load(&path)?;
+    let mut lib = load_to_edit(&path)?;
     let s = tool_spec(cli, None)?;
     reject_laser_fields(s.kind.unwrap_or(ToolKind::EndMill), &s.cutting)?;
     let id = ops::add(&mut lib, &s)?;
@@ -705,7 +715,7 @@ fn cmd_add(cli: &Cli) -> Result<ExitCode, String> {
 
 fn cmd_edit(cli: &Cli) -> Result<ExitCode, String> {
     let (path, key) = cli.file_and_key()?;
-    let mut lib = load(&path)?;
+    let mut lib = load_to_edit(&path)?;
     let id = resolve_id(&lib, cli, key)?;
     // The tool's kind before this edit — so a laser's fields left empty take SolidCraft Routing's
     // figures in the spec even when --kind is not given.
@@ -727,7 +737,7 @@ fn cmd_edit(cli: &Cli) -> Result<ExitCode, String> {
 
 fn cmd_delete(cli: &Cli) -> Result<ExitCode, String> {
     let (path, key) = cli.file_and_key()?;
-    let mut lib = load(&path)?;
+    let mut lib = load_to_edit(&path)?;
     let id = resolve_id(&lib, cli, key)?;
     ops::delete(&mut lib, &id, "")?;
     save(&path, &lib)?;
@@ -737,7 +747,7 @@ fn cmd_delete(cli: &Cli) -> Result<ExitCode, String> {
 
 fn cmd_copy(cli: &Cli) -> Result<ExitCode, String> {
     let (path, key) = cli.file_and_key()?;
-    let mut lib = load(&path)?;
+    let mut lib = load_to_edit(&path)?;
     let id = resolve_id(&lib, cli, key)?;
     let new_id = ops::copy(&mut lib, &id, "", cli.get("as"), cli.get("group"))?;
     save(&path, &lib)?;
@@ -747,11 +757,11 @@ fn cmd_copy(cli: &Cli) -> Result<ExitCode, String> {
 
 fn cmd_import(cli: &Cli) -> Result<ExitCode, String> {
     let path = cli.file();
-    let mut lib = load(&path)?;
+    let mut lib = load_to_edit(&path)?;
     let other = cli.positionals.get(1).ok_or("which file? give the database to import, e.g. `camcarve-vault import shop.json other.json`")?;
     let bytes = std::fs::read(other).map_err(|e| format!("{other} can't be read: {e}"))?;
     let mut vectric_notes = Vec::new();
-    let other = if camcarve_vault::vectric::is_vtdb(&bytes) {
+    let mut other = if camcarve_vault::vectric::is_vtdb(&bytes) {
         let mut v = camcarve_vault::vectric::read(&bytes).map_err(|e| format!("{other}: {e}"))?;
         if let Some(m) = cli.get("machine") {
             v.rename_machines(m);
@@ -764,6 +774,7 @@ fn cmd_import(cli: &Cli) -> Result<ExitCode, String> {
         }
         Library::parse(&String::from_utf8_lossy(&bytes)).map_err(|e| format!("{other}: {e}"))?
     };
+    links::link_numbers(&mut other, &links::Known::beside(&path));
     let report = ops::import(&mut lib, &other, cli.get("group"))?;
     for n in &vectric_notes {
         eprintln!("note: {n}");

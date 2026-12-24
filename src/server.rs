@@ -700,6 +700,7 @@ where
     if if_match.is_some_and(|tag| tag != current) {
         return Err(changed(&path));
     }
+    crate::links::link_numbers(&mut lib, &crate::links::Known::beside(&path));
     let out = f(&mut lib)?;
     store::save_edited(&path, &lib)?;
     Ok(out)
@@ -1029,7 +1030,7 @@ fn create_db(dir: &Path, name: &str, starter: bool) -> Result<String, String> {
         return Err(format!("{} already exists", path.display()));
     }
     let lib = if starter { crate::starter::starter() } else { Library::default() };
-    store::save(&path, &lib)?;
+    store::save_new(&path, lib)?;
     Ok(file_name(&path))
 }
 
@@ -1059,7 +1060,8 @@ fn rename_db(from: &Path, new: &str) -> Result<serde_json::Value, String> {
 /// the same library, however it was written — simply opens that one, so re-picking a library
 /// never spawns a copy. Anything else joins the folder under a fresh name: an import never
 /// overwrites a database. A joining file keeps its hidden id unless another database of the
-/// folder already has it: two files with one id would be one database to SolidCraft.
+/// folder already has it: two files with one id would be one database to SolidCraft. Then, or when
+/// it has none, it gets a new one.
 fn import_db(dir: &Path, name: &str, lib: Library) -> Result<serde_json::Value, String> {
     lib.check()?;
     let path = db_path(dir, name)?;
@@ -1068,7 +1070,7 @@ fn import_db(dir: &Path, name: &str, lib: Library) -> Result<serde_json::Value, 
         Some(id) if coherence::scan_folder(dir, MATERIALS_FILE).0.iter().any(|(_, other)| other.hidden_id() == Some(id)) => lib.without_hidden_id(),
         _ => lib,
     };
-    let wanted = lib.to_text()?;
+    let wanted = lib.clone().with_hidden_id()?.to_text()?;
     if path.exists() {
         // The same library is already in the folder, perhaps written differently, and whatever
         // hidden ids the two carry: open it.

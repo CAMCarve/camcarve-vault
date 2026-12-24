@@ -217,13 +217,14 @@ without one, from an older file or from the Carvepath plugins, goes by its name.
   as it is.
 - The files are found beside the database, or, for a database in SolidCraft's own
   `tool-libraries` folder, in the data folder above it.
-- `init` and a new database from the page are SolidCraft's starter tools, byte for byte, which come
-  linked to its starter machines and materials.
+- `init` and a new database from the page are SolidCraft's starter tools, with an id of the
+  database's own, and come linked to its starter machines and materials.
 
 SolidCraft also gives each tool database a hidden top-level `id`, which a design and a machine
 link to it by, so its file can be renamed. The Vault keeps it, and never lets two files share one:
 an export carries none, and a file joining the folder whose id another database here has gives it
-up. SolidCraft gives a database with no id a fresh one when it next opens it.
+up for a new one. A database the Vault makes (`init`, **New**, **Open…**) has an id from the start.
+SolidCraft gives one without an id a fresh one when it next opens it.
 
 The tool library keeps its shape: its name list and cutting rows are what SolidCraft Routing reads
 from it, and the material database is a file of its own beside it. The

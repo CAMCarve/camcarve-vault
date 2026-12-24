@@ -167,6 +167,17 @@ pub fn link(lib: &mut Library, known: &Known) -> Linked {
     Linked { ids: materials.ids + machines.ids, renamed: materials.renamed.into_iter().chain(machines.renamed).collect() }
 }
 
+/// [`link`] for the tool numbers alone: done before a database is changed, so the numbers its tools
+/// have on a machine are compared under the machine's id and present name. The cutting rows wait
+/// for the save, as an edit tells the rows a tool already carried by comparing them.
+pub fn link_numbers(lib: &mut Library, known: &Known) {
+    let mut machines = Linked::default();
+    for n in lib.groups.iter_mut().flat_map(|g| &mut g.tools).flat_map(|t| &mut t.numbers) {
+        link_one(&known.machines, &mut n.machine, &mut n.machine_id, &mut machines);
+    }
+    relist(&mut lib.machines, &machines.renamed);
+}
+
 /// Give the id `id` to every row and number that names the machine `name` and has no id. Returns
 /// how many.
 pub fn link_machine(lib: &mut Library, id: &str, name: &str) -> usize {

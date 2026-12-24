@@ -31,13 +31,19 @@ pub fn save(path: &Path, lib: &Library) -> Result<(), String> {
 }
 
 /// The save of an edited database: [`save`], after linking its rows and numbers to the
-/// materials and machines SolidCraft keeps beside it (see [`crate::links`]). A new database
-/// (`init`, the starter set) is saved with [`save`] alone, so it stays SolidCraft Routing's bytes.
+/// materials and machines SolidCraft keeps beside it (see [`crate::links`]). A new database is
+/// saved with [`save_new`].
 pub fn save_edited(path: &Path, lib: &Library) -> Result<crate::links::Linked, String> {
     let mut lib = lib.clone();
     let linked = crate::links::link(&mut lib, &crate::links::Known::beside(path));
     save(path, &lib)?;
     Ok(linked)
+}
+
+/// The save of a new database: [`save`], with a hidden id when it has none, for machines and
+/// designs to link to it by. Without one they would link by its file name, and lose it on a rename.
+pub fn save_new(path: &Path, lib: Library) -> Result<(), String> {
+    save(path, &lib.with_hidden_id()?)
 }
 
 /// The material database's save: the same check-then-write-atomically, for `materials.json`.

@@ -980,3 +980,44 @@ fn renaming_a_machine_keeps_its_tools_and_deleting_it_names_them() {
     assert!(out.contains("Old bit") && out.contains("shop.json"), "{out}");
     assert_eq!(t.read(shop), before, "the tools are left as they are");
 }
+
+/// SolidCraft renames a machine in the machine library alone: the tools go by its id. A number a
+/// tool has there is still taken under the new name, and a new database has an id of its own.
+#[test]
+fn a_renamed_machine_keeps_its_numbers_taken() {
+    let t = Temp::new("renamed-machine");
+    let machines = |name: &str| {
+        let text = camcarve_vault::starter::MACHINES.replace("Generic GRBL router", name);
+        std::fs::write(t.0.join("machines.json"), text).expect("write");
+    };
+    machines("Generic GRBL router");
+    assert!(t.run(&["init", "shop.json"]).0);
+    let made: serde_json::Value = serde_json::from_str(&t.read("shop.json")).expect("json");
+    assert!(made["id"].as_str().is_some_and(camcarve_vault::ids::is_guid), "init gives the database its id: {}", made["id"]);
+
+    machines("Shop router");
+    let before = t.read("shop.json");
+    let (ok, _, err) = t.run(&["add", "shop.json", "--name", "New bit", "--diameter", "6", "--number", "Shop router,1"]);
+    assert!(!ok && err.contains("T1 on Shop router is already '1/8 in end mill'"), "{err}");
+    let (ok, _, err) = t.run(&["edit", "shop.json", "1/4 in end mill", "--number", "Shop router,1"]);
+    assert!(!ok && err.contains("already"), "{err}");
+    assert_eq!(t.read("shop.json"), before, "a refused change writes nothing");
+
+    // A number given under the new name replaces the tool's own there; a copy takes a free one.
+    let (ok, _, err) = t.run(&["edit", "shop.json", "1/8 in end mill", "--number", "Shop router,77"]);
+    assert!(ok, "{err}");
+    let (ok, _, err) = t.run(&["copy", "shop.json", "1/8 in end mill"]);
+    assert!(ok, "{err}");
+    let lib: serde_json::Value = serde_json::from_str(&t.read("shop.json")).expect("json");
+    let mut numbers: Vec<u64> = Vec::new();
+    for tool in lib["groups"].as_array().expect("groups").iter().flat_map(|g| g["tools"].as_array().expect("tools")) {
+        let on: Vec<&serde_json::Value> = tool["numbers"].as_array().into_iter().flatten().filter(|n| n["machine"] == "Shop router").collect();
+        assert!(on.len() <= 1, "one number a machine: {tool}");
+        numbers.extend(on.iter().filter_map(|n| n["number"].as_u64()));
+    }
+    let all = numbers.len();
+    numbers.sort_unstable();
+    numbers.dedup();
+    assert!(all > 5 && numbers.len() == all && numbers.contains(&77), "{numbers:?}");
+    assert!(!t.read("shop.json").contains("Generic GRBL router"), "the names follow the rename, the name list too");
+}

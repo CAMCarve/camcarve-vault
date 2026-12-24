@@ -223,6 +223,16 @@ pub struct Number {
 }
 
 impl Number {
+    /// Whether two numbers are on one machine: by the machines' ids when both have one, else by
+    /// their names in any case, as SolidCraft Routing tells machines apart.
+    pub fn same_machine(&self, other: &Number) -> bool {
+        let id = |n: &Number| n.machine_id.clone().filter(|id| !id.trim().is_empty());
+        match (id(self), id(other)) {
+            (Some(a), Some(b)) => a == b,
+            _ => crate::materials::folded(&self.machine) == crate::materials::folded(&other.machine),
+        }
+    }
+
     pub fn new(machine: impl Into<String>, number: u32) -> Number {
         Number { machine: machine.into(), machine_id: None, number, extra: Extra::new() }
     }
@@ -370,6 +380,11 @@ impl LibTool {
         self.numbers.iter().find(|n| n.machine.eq_ignore_ascii_case(machine)).map(|n| n.number)
     }
 
+    /// This tool's number on the machine `on` is for (see [`Number::same_machine`]).
+    pub fn number_beside(&self, on: &Number) -> Option<u32> {
+        self.numbers.iter().find(|n| n.same_machine(on)).map(|n| n.number)
+    }
+
     /// Carries this number on any machine, for resolving a bare "T9" with no machine given.
     pub fn has_number(&self, number: u32) -> bool {
         self.numbers.iter().any(|n| n.number == number)
@@ -420,6 +435,14 @@ impl Library {
     /// The hidden id SolidCraft gave this database, when it has one.
     pub fn hidden_id(&self) -> Option<&str> {
         self.extra.get(LIBRARY_ID).and_then(serde_json::Value::as_str).filter(|id| !id.trim().is_empty())
+    }
+
+    /// The same database with a hidden id: its own, or a new one when it has none.
+    pub fn with_hidden_id(mut self) -> Result<Library, String> {
+        if self.hidden_id().is_none() {
+            self.extra.insert(LIBRARY_ID.to_string(), crate::ids::new_id()?.into());
+        }
+        Ok(self)
     }
 
     /// The same database without its hidden id: what a copy is written as. SolidCraft gives a
@@ -552,7 +575,7 @@ impl Library {
     pub fn warnings(&self) -> Vec<String> {
         let mut out = Vec::new();
         let mut names: Vec<(String, &str)> = Vec::new();
-        let mut numbers: Vec<(String, u32, &str)> = Vec::new();
+        let mut numbers: Vec<(&Number, &str)> = Vec::new();
         for (_, t) in self.tools() {
             if let Err(e) = t.geometry.validate() {
                 out.push(format!("{}: {e}", t.name));
@@ -575,18 +598,15 @@ impl Library {
             } else {
                 names.push((lower, &t.id));
             }
-            let mut seen: Vec<String> = Vec::new();
-            for n in &t.numbers {
-                let m = n.machine.to_lowercase();
-                if seen.contains(&m) {
+            for (i, n) in t.numbers.iter().enumerate() {
+                if t.numbers[..i].iter().any(|m| m.same_machine(n)) {
                     out.push(format!("{}: two numbers on {}; SolidCraft Routing uses only the first", t.name, n.machine));
                     continue;
                 }
-                seen.push(m.clone());
-                if let Some((_, _, other)) = numbers.iter().find(|(om, on, _)| *om == m && *on == n.number) {
+                if let Some((_, other)) = numbers.iter().find(|(o, _)| o.number == n.number && o.same_machine(n)) {
                     out.push(format!("T{} on {} is both '{}' and '{}'", n.number, n.machine, other, t.name));
                 } else {
-                    numbers.push((m, n.number, &t.name));
+                    numbers.push((n, &t.name));
                 }
             }
         }

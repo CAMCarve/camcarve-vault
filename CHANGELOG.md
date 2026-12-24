@@ -1,8 +1,20 @@
 # Changelog
 
-CAMCarve Vault (tooldb up to 0.2.0) manages Carvepath tool databases and the material database
-beside them. Each release's notes are its section here: the
+CAMCarve Vault (tooldb up to 0.2.0) manages SolidCraft Routing's tool libraries, machines and
+materials (Carvepath's tool databases up to 0.3.0). Each release's notes are its section here: the
 release workflow refuses a tag `vX.Y.Z` without a `## X.Y.Z` section.
+
+## 0.4.0
+
+- The command line's default file is `./solidcraft-tools.json`, and `init` with no file makes it
+  (#41). When only `./carvepath-tools.json`, the Carvepath plugins' old default, is there, every
+  command uses that one, edits included, so your database is never left behind for a new empty one.
+- The Vault now describes itself as the manager of SolidCraft Routing's files (#39). Carvepath is
+  deprecated, and SolidCraft's ROUTING tab took over its format and checks. The README, `--help`,
+  the web page and the messages name SolidCraft Routing, and say what it does:
+  - a tool with no cutting data stops its G-code export;
+  - a job's materials come from the material database, not a tool library's own list;
+  - a library with two tools on one number on a machine won't open.
 
 ## 0.3.0
 

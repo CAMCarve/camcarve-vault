@@ -3,7 +3,7 @@ name = "camcarve-vault"
 version = "0.3.0"
 edition = "2021"
 rust-version = "1.100"
-description = "CAMCarve Vault: the standalone manager for Carvepath tool databases and the material database SolidCraft keeps beside them"
+description = "CAMCarve Vault: the standalone manager for SolidCraft Routing's tool libraries, machines and materials"
 license = "Apache-2.0"
 
 [dependencies]

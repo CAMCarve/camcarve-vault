@@ -15,11 +15,11 @@
 //! - cutting rows whose material is no database material's name and no lender's — no job picking
 //!   a database material will ever find them;
 //! - names in a tool database's top-level `materials` list with no entry in the database: a material
-//!   Carvepath offers that nothing backs.
+//!   SolidCraft Routing offers that nothing backs.
 //!
 //! A material no tool holds cutting data for is no disagreement between the files, only one that
 //! isn't cut yet: its usage says 0, and the lists show that beside it. Nor is a material the
-//! top-level list leaves out, since only Carvepath reads that list. A fresh starter set has both.
+//! top-level list leaves out, since only SolidCraft Routing reads that list. A fresh starter set has both.
 //!
 //! A row whose material is empty is left alone: it serves any job.
 
@@ -55,7 +55,7 @@ pub struct OrphanRow {
 pub struct ListGap {
     /// The tool database's file name.
     pub db: String,
-    /// List names the database holds no entry for — Carvepath offers them, nothing backs them.
+    /// List names the database holds no entry for — SolidCraft Routing offers them, nothing backs them.
     pub unknown: Vec<String>,
 }
 
@@ -71,7 +71,7 @@ pub struct Coherence {
 
 impl Coherence {
     /// The gaps as warnings, in the voice `Library::warnings` speaks: things worth fixing that
-    /// Carvepath itself accepts.
+    /// SolidCraft Routing itself accepts.
     pub fn warnings(&self) -> Vec<String> {
         let mut out = Vec::new();
         for o in &self.orphans {
@@ -85,7 +85,7 @@ impl Coherence {
         for g in &self.gaps {
             for n in &g.unknown {
                 out.push(format!(
-                    "{}: '{}' is in its material list but the database has no entry — Carvepath offers a material nothing backs",
+                    "{}: '{}' is in its material list but the database has no entry — SolidCraft Routing offers a material nothing backs",
                     g.db, n
                 ));
             }

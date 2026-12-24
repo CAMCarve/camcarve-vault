@@ -1,12 +1,14 @@
 # CAMCarve Vault
 
-The standalone manager for a shop's tool databases and materials: the plain-JSON tool library the
-[Carvepath](https://github.com/CAMCarve/Carvepath) SolidCraft plugins keep your cutters in, and the
-material database SolidCraft keeps beside it. It was called tooldb up to 0.2.0. Manage a shop's tool
-database in the browser, from a terminal, or from a script — without SolidCraft anywhere in sight.
+The standalone manager for a shop's tools, machines and materials, kept in the plain-JSON files
+of [SolidCraft Routing](https://github.com/CAMCarve/routing), SolidCraft's ROUTING tab: its tool
+libraries, its machine library and its material database. It was called tooldb up to 0.2.0. Manage
+them in the browser, from a terminal, or from a script — without SolidCraft anywhere in sight.
 
-The files are interchangeable: a database written here opens in Carvepath's Tool Database panel,
-and one written there opens here, byte for byte. Carvepath reads the starters too.
+The files are interchangeable: a tool library written here opens in SolidCraft Routing's Tool
+Library panel, and one written there opens here; the same goes for `machines.json` and
+`materials.json` and its Machines and Materials panels. Tool databases from the Carvepath plugins,
+which SolidCraft Routing replaced, open here too.
 
 The starters are SolidCraft's own files, byte for byte (`starters/`), so a new user has the same
 things to work from in both: 19 materials, two machines (Generic GRBL router and xTool D1 Pro) and
@@ -62,16 +64,16 @@ In the browser:
   cutting data for each (a laser's power, passes and air assist among them), group, notes, and
   display units. Machines and materials are picked from the folder's libraries, when it has them. **Groups…** adds empty groups
   or removes one, whose tools move to "Ungrouped"; **Material list…** is the database's own list,
-  which Carvepath offers;
+  which SolidCraft Routing offers for a job;
 - **Materials** is the folder's `materials.json` (see [Materials](#materials)), with the cutting data
   every tool has for each one;
 - **Machines** is the folder's `machines.json` (see [Machines](#machines)), with the tools on each
   machine. A machine name the tools use that is none of them is shown, with **Link to a machine…**;
 - FOLDER may be SolidCraft's data folder or the `tool-libraries` folder in it: `materials.json` and
   `machines.json` are then the ones SolidCraft uses, above the tool databases;
-- every save runs Carvepath's own checks first, and a refused change never touches the file;
+- every save runs SolidCraft Routing's own checks first, and a refused change never touches the file;
 - a save from a page whose copy is out of date (the file changed in another tab, from the CLI,
-  or in Carvepath) is refused rather than overwriting the newer file, and the page offers to
+  or in SolidCraft) is refused rather than overwriting the newer file, and the page offers to
   load the current version.
 
 The UI is one HTML file served by a std-only HTTP server — no web framework, no npm, no CDN. It
@@ -127,7 +129,7 @@ Tool options (`add`, `edit`):
 | `--angle` | included angle, degrees |
 | `--tip-diameter` / `--tip-radius` / `--corner-radius` | per-kind geometry, mm |
 | `--flutes` / `--flute-length` | flutes; cutting length, mm |
-| `--cutting` | `material,machine,pass_depth,stepover,rpm,feed,plunge_feed`, repeatable; empty trailing fields take Carvepath's defaults. A laser's row carries three more fields — `power_pct,passes,air_assist` (yes or no), refused on a cutter's row; a laser row needs its speed, an empty power takes 100% and empty passes 1 as Carvepath gives a new laser's, and a power or passes typed as 0 is refused: `--cutting "MDF,My laser,,,,300,,100,2,yes"` |
+| `--cutting` | `material,machine,pass_depth,stepover,rpm,feed,plunge_feed`, repeatable; empty trailing fields take SolidCraft Routing's defaults. A laser's row carries three more fields — `power_pct,passes,air_assist` (yes or no), refused on a cutter's row; a laser row needs its speed, an empty power takes 100% and empty passes 1 as Carvepath gives a new laser's, and a power or passes typed as 0 is refused: `--cutting "MDF,My laser,,,,300,,100,2,yes"` |
 | `--number` | `machine,number`, repeatable; numbers run 1–9999, the range the host's engine takes, one tool per number on a machine |
 
 Material options (`material add`, `material edit`):
@@ -169,7 +171,7 @@ databases:
 - The web UI's Materials section edits the folder's file — every field, with a `cuts_like`
   picker — under the same unsaved-changes guards and ETag/409 discipline as the tool editor: the
   host holds no lock on the file, so every save carries the version the page loaded and the server
-  re-reads before writing. A tool database's own material list, Carvepath's interface, is under
+  re-reads before writing. A tool database's own material list, what SolidCraft Routing offers for a job, is under
   Tools › Material list….
 - Removing a material there removes its cutting rows and name-list entries from every tool
   database of the folder, and says how many went where. The CLI's `material delete` touches only
@@ -203,13 +205,13 @@ SolidCraft writes an optional `material_id` beside a cutting row's `material`, a
 beside a row's or tool number's `machine`. These are the ids of its material database and of its
 machine library (`machines.json`, beside `materials.json`). A row with an id belongs to that
 material or machine whatever either is called now, so a rename keeps every tool's data. A row
-without one, from an older file or from Carvepath, goes by its name. The Vault follows the same rules:
+without one, from an older file or from the Carvepath plugins, goes by its name. The Vault follows the same rules:
 
 - `camcarve-vault check`, the coherence report and a material's removal count a row with an id as that
   material's, and a row without one by its name.
 - When the Vault saves an edited database, a row or number without an id gets one when its name finds
   exactly one material or machine. A row whose id finds its record, and whose name is none of
-  that record's names, takes the record's current name, so Carvepath follows a rename too. The
+  that record's names, takes the record's current name, so SolidCraft Routing follows a rename too. The
   database's name list goes with it. A name another record shares, or an id nothing has, is left
   as it is.
 - The files are found beside the database, or, for a database in SolidCraft's own
@@ -222,8 +224,8 @@ link to it by, so its file can be renamed. The Vault keeps it, and never lets tw
 an export carries none, and a file joining the folder whose id another database here has gives it
 up. SolidCraft gives a database with no id a fresh one when it next opens it.
 
-What Carvepath reads keeps its shape: the library's name list and cutting rows remain its
-interface, and Carvepath needs nothing from the material database, which is SolidCraft's. The
+The tool library keeps its shape: its name list and cutting rows are what SolidCraft Routing reads
+from it, and the material database is a file of its own beside it. The
 removal described above is the one action here that edits the tool databases themselves.
 
 ## Vectric tool databases
@@ -231,76 +233,77 @@ removal described above is the one action here that edits the tool databases the
 A VCarve or Aspire (version 11 and later) tool database, a `.vtdb` file, can come into the Vault two
 ways: **Open…** in the web UI makes a new database from it, and `camcarve-vault import shop.json
 tools.vtdb --machine "My router"` merges it into one you have. `--machine` puts the Vectric
-machine's tool numbers and cutting data on your Carvepath machine; without it they stay on the
-Vectric machine's name (`ShopBot`, say), which Carvepath's Tool Database panel can pick.
+machine's tool numbers and cutting data on one of your machines; without it they stay on the
+Vectric machine's name (`ShopBot`, say).
 
 What comes over:
 
 - The folder tree becomes tool groups, named by their path (`Imperial / V-Bits`).
 - Ball nose, end mill, radiused end mill (a bull nose), V-bit, engraving (a V-bit with a flat
   tip), tapered ball nose and drill. Vectric gives an engraving tool's and a tapered ball nose's
-  angle as the half angle; Carvepath's is the included angle, so it is doubled.
+  angle as the half angle; SolidCraft Routing's is the included angle, so it is doubled.
 - Names, filling in Vectric's name templates (`{Tool Type} ({Diameter|F}{Units Short})` becomes
   `End Mill (1/4")`), and notes. A name used twice gets "(2)".
 - Cutting data per material and machine, converted to mm and mm/min from whichever units Vectric
   kept it in, with the stepover as a fraction of the diameter (a tapered ball nose's: of its ball
   tip). Vectric's data for no particular material becomes data for any material.
-- Tool numbers per machine. Vectric lets two tools share a number; Carvepath finds only the
-  first, so a later tool with a taken number keeps none.
+- Tool numbers per machine. Vectric lets two tools share a number; SolidCraft Routing takes one
+  tool per number on a machine, so a later tool with a taken number keeps none.
 - Every material, and the machines the tools use.
 
-What doesn't, and is listed after the import: form tools and diamond drags (Carvepath can't cut
-with them), cutting rows missing a feed, speed or pass depth, and repeated tool numbers. A row
+What doesn't, and is listed after the import: form tools and diamond drags (SolidCraft Routing has no such
+tools), cutting rows missing a feed, speed or pass depth, and repeated tool numbers. A row
 with no stepover gets 0.4. The Vault reads the SQLite file itself (`src/sqlite.rs`, read-only), so
 the wasm build imports too.
 
 ## Guarantees
 
-- **Carvepath's checks run before every write.** Anything the plugin would refuse — duplicate ids,
+- **SolidCraft Routing's checks run before every write.** Anything it would refuse — duplicate ids,
   empty names, zero or NaN diameters, zero feeds, a laser row without its speed, or with a power
   not above 0 or not at most 100 — is caught here first, and a refused operation never touches
   the file.
-- **The Vault makes nothing Carvepath would quietly get wrong**, though Carvepath itself accepts it:
+- **The Vault makes nothing SolidCraft Routing would quietly get wrong**, though it accepts it:
   - V-bit and tapered ball nose angles above 0° and below 180°; drill points above 0°, at most
     180°;
   - a V-bit's tip narrower than the bit, a tapered ball nose's tip radius under half the
     diameter, a bull nose's corner radius at most half;
   - stepover above 0 and at most 1 (a fraction of the diameter; for a tapered ball nose, of its
-    ball tip's diameter, as Carvepath 0.2.5 and later read it);
+    ball tip's diameter, as SolidCraft Routing reads it);
   - one tool per name (a copy is "NAME copy", an import "NAME (imported)"), and one tool per
     number on each machine — numbers run 1 to 9999, the range the host's engine takes (a copy
     takes the next free number; an import leaves taken ones off);
-  - a laser's passes within 1 to 100, the range Carvepath's tool commands take: a row newly given
+  - a laser's passes within 1 to 100, the range SolidCraft Routing's tool commands take: a row newly given
     outside it is refused, one already in a file stays and earns a warning from `check`. A laser
-    needs no flutes, and its row no rpm, plunge or pass depth — Carvepath's own check asks a
+    needs no flutes, and its row no rpm, plunge or pass depth — SolidCraft Routing's own check asks a
     laser's row only for its speed and its power.
 
   Problems already in a file are left alone until you change that part of the tool, so a file
-  Carvepath wrote never becomes uneditable here; `camcarve-vault check` lists them as warnings.
+  SolidCraft or the Carvepath plugins wrote never becomes uneditable here; `camcarve-vault check` lists them as warnings.
 - **Writes are atomic and durable**: check, then write a hidden temporary file beside the
   database, flush it to disk, give it the original's permissions, then rename it into place. An
   interrupted or refused write never leaves a half-written database where a good one was.
 - **`export` never overwrites by surprise**: not the database being exported, and not an
   existing file without `--force`.
-- **Fields the Vault doesn't know are kept.** If a newer Carvepath adds fields, a save here writes
-  them back unchanged instead of dropping them.
-- **Carvepath's format never changes.** What Carvepath reads is the library file — its material
-  name list and cutting rows — and that shape is unchanged; Carvepath needs nothing from the
-  folder's `materials.json`, which is SolidCraft's file, managed beside the tool databases, and
+- **Fields the Vault doesn't know are kept.** If a newer SolidCraft adds fields, a save here writes
+  them back unchanged instead of dropping them, and SolidCraft Routing keeps the Vault's in the same way.
+- **The tool library's format never changes.** What SolidCraft Routing reads from it — its
+  material name list and cutting rows — keeps its shape; the folder's `materials.json` is a file of
+  its own, managed beside the tool databases, and
   `check` reports where the two disagree (see [Materials](#materials)). The one action that edits
   the tool databases themselves is removing a material in the Materials section: its cutting rows
   and name-list entries go with it in every database of the folder.
-- **Output shape matches Carvepath exactly**: pretty JSON, no trailing newline, same field names,
-  same defaults, same id scheme (`6-mm-upcut`, then `-2`, …). Verified byte-for-byte against
+- **Output shape matches SolidCraft Routing's**: pretty JSON, no trailing newline, same field names,
+  same defaults, and new ids random GUIDs, as SolidCraft makes them. Verified byte-for-byte against
   carvepath 0.2.4's engine in both directions, the laser fields carvepath 0.3.0 and later add
   against the engine's own source. The starters are SolidCraft's, byte for byte.
 
 ## The format, and why it is duplicated
 
-The schema lives in `src/db.rs` and mirrors Carvepath 0.5.0's `crates/engine/src/library.rs`
-field for field, default for default (`ToolKind` from `ops.rs`, `JobUnits` from `setup.rs`).
-This tool is deliberately standalone: it does not depend on the carvepath tree, so the format
-knowledge is duplicated by necessity. If Carvepath ever changes the format, `db.rs` and the
+The schema lives in `src/db.rs` and mirrors SolidCraft Routing's tool library
+(`crates/feature-routing/src/library.rs`, which took it over from Carvepath 0.5.0) field for field,
+default for default. This tool is deliberately standalone: it does not depend on SolidCraft's tree,
+so the format knowledge is duplicated by necessity. If SolidCraft Routing ever changes the format,
+`db.rs` and the
 fixture in `tests/db.rs` change together.
 
 One database file, in outline:
@@ -325,8 +328,8 @@ One database file, in outline:
 }
 ```
 
-`units` is omitted when absent (worked out from the name, as in Carvepath). Toolpaths in
-Carvepath refer to tool *ids*, so ids are never reused or rewritten except when an import would
+`units` is omitted when absent (worked out from the name). A SolidCraft design's tools are linked
+to their library tool by its *id*, so ids are never reused or rewritten except when an import would
 collide, and the report says so.
 
 ## Tests
@@ -353,4 +356,4 @@ by hand to build everything without publishing.
 ## License
 
 Apache-2.0, the same license as Carvepath — see `LICENSE` and `NOTICE`. The UI's logo is
-Carvepath's own Tool Database icon, reused under the same license.
+the Carvepath plugins' Tool Database icon, reused under the same license.

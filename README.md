@@ -110,7 +110,8 @@ camcarve-vault machine delete   [--machines FILE] KEY
 camcarve-vault machine restore-starters [--machines FILE]
 ```
 
-`FILE` defaults to `./carvepath-tools.json`. `KEY` is a tool's id, its name in any case, or its
+`FILE` defaults to `./solidcraft-tools.json`, or to `./carvepath-tools.json`, the Carvepath
+plugins' old default, when only that one is there. `KEY` is a tool's id, its name in any case, or its
 number on `--machine` (`7`, `T7`, `#7`); a bare number with no machine resolves when exactly one
 tool carries it. Group names match in any case. Exit codes: 0 success, 1 an error, 2 usage: an
 unknown option (`--diamter`), an option missing its value, or a stray argument (an unquoted

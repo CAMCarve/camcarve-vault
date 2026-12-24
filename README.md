@@ -63,8 +63,8 @@ In the browser:
 - add, edit, duplicate, and delete tools — geometry, the machines a tool is on with its number and
   cutting data for each (a laser's power, passes and air assist among them), group, notes, and
   display units. Machines and materials are picked from the folder's libraries, when it has them. **Groups…** adds empty groups
-  or removes one, whose tools move to "Ungrouped"; **Material list…** is the database's own list,
-  which SolidCraft Routing offers for a job;
+  or removes one, whose tools move to "Ungrouped"; **Material list…** is the database's own list
+  of materials (SolidCraft Routing uses it only to spell a material's name, or when a job names no material: a job's materials come from the material database);
 - **Materials** is the folder's `materials.json` (see [Materials](#materials)), with the cutting data
   every tool has for each one;
 - **Machines** is the folder's `machines.json` (see [Machines](#machines)), with the tools on each
@@ -129,7 +129,7 @@ Tool options (`add`, `edit`):
 | `--angle` | included angle, degrees |
 | `--tip-diameter` / `--tip-radius` / `--corner-radius` | per-kind geometry, mm |
 | `--flutes` / `--flute-length` | flutes; cutting length, mm |
-| `--cutting` | `material,machine,pass_depth,stepover,rpm,feed,plunge_feed`, repeatable; empty trailing fields take SolidCraft Routing's defaults. A laser's row carries three more fields — `power_pct,passes,air_assist` (yes or no), refused on a cutter's row; a laser row needs its speed, an empty power takes 100% and empty passes 1 as Carvepath gives a new laser's, and a power or passes typed as 0 is refused: `--cutting "MDF,My laser,,,,300,,100,2,yes"` |
+| `--cutting` | `material,machine,pass_depth,stepover,rpm,feed,plunge_feed`, repeatable; empty trailing fields take SolidCraft Routing's defaults. A laser's row carries three more fields — `power_pct,passes,air_assist` (yes or no), refused on a cutter's row; a laser row needs its speed, an empty power takes 100% and empty passes 1 as SolidCraft Routing gives a new laser's, and a power or passes typed as 0 is refused: `--cutting "MDF,My laser,,,,300,,100,2,yes"` |
 | `--number` | `machine,number`, repeatable; numbers run 1–9999, the range the host's engine takes, one tool per number on a machine |
 
 Material options (`material add`, `material edit`):
@@ -171,8 +171,7 @@ databases:
 - The web UI's Materials section edits the folder's file — every field, with a `cuts_like`
   picker — under the same unsaved-changes guards and ETag/409 discipline as the tool editor: the
   host holds no lock on the file, so every save carries the version the page loaded and the server
-  re-reads before writing. A tool database's own material list, what SolidCraft Routing offers for a job, is under
-  Tools › Material list….
+  re-reads before writing. A tool database's own material list is under Tools › Material list….
 - Removing a material there removes its cutting rows and name-list entries from every tool
   database of the folder, and says how many went where. The CLI's `material delete` touches only
   `materials.json`, and says what the tool databases still hold.
@@ -211,7 +210,8 @@ without one, from an older file or from the Carvepath plugins, goes by its name.
   material's, and a row without one by its name.
 - When the Vault saves an edited database, a row or number without an id gets one when its name finds
   exactly one material or machine. A row whose id finds its record, and whose name is none of
-  that record's names, takes the record's current name, so SolidCraft Routing follows a rename too. The
+  that record's names, takes the record's current name, so the name stays current for anyone reading the file
+  (SolidCraft Routing itself goes by the id). The
   database's name list goes with it. A name another record shares, or an id nothing has, is left
   as it is.
 - The files are found beside the database, or, for a database in SolidCraft's own
@@ -247,12 +247,12 @@ What comes over:
 - Cutting data per material and machine, converted to mm and mm/min from whichever units Vectric
   kept it in, with the stepover as a fraction of the diameter (a tapered ball nose's: of its ball
   tip). Vectric's data for no particular material becomes data for any material.
-- Tool numbers per machine. Vectric lets two tools share a number; SolidCraft Routing takes one
-  tool per number on a machine, so a later tool with a taken number keeps none.
+- Tool numbers per machine. Vectric lets two tools share a number; SolidCraft Routing refuses a
+  library with two tools on one number on a machine, so a later tool with a taken number keeps none.
 - Every material, and the machines the tools use.
 
-What doesn't, and is listed after the import: form tools and diamond drags (SolidCraft Routing has no such
-tools), cutting rows missing a feed, speed or pass depth, and repeated tool numbers. A row
+What doesn't, and is listed after the import: form tools and diamond drags (the Vault has no tool kind for
+them; SolidCraft Routing's Quick Engrave cuts a diamond drag with a V-bit), cutting rows missing a feed, speed or pass depth, and repeated tool numbers. A row
 with no stepover gets 0.4. The Vault reads the SQLite file itself (`src/sqlite.rs`, read-only), so
 the wasm build imports too.
 
@@ -270,7 +270,8 @@ the wasm build imports too.
   - stepover above 0 and at most 1 (a fraction of the diameter; for a tapered ball nose, of its
     ball tip's diameter, as SolidCraft Routing reads it);
   - one tool per name (a copy is "NAME copy", an import "NAME (imported)"), and one tool per
-    number on each machine — numbers run 1 to 9999, the range the host's engine takes (a copy
+    number on each machine, which SolidCraft Routing requires too before it opens or saves a
+    library — numbers run 1 to 9999, the range the host's engine takes (a copy
     takes the next free number; an import leaves taken ones off);
   - a laser's passes within 1 to 100, the range SolidCraft Routing's tool commands take: a row newly given
     outside it is refused, one already in a file stays and earns a warning from `check`. A laser
@@ -287,7 +288,7 @@ the wasm build imports too.
 - **Fields the Vault doesn't know are kept.** If a newer SolidCraft adds fields, a save here writes
   them back unchanged instead of dropping them, and SolidCraft Routing keeps the Vault's in the same way.
 - **The tool library's format never changes.** What SolidCraft Routing reads from it — its
-  material name list and cutting rows — keeps its shape; the folder's `materials.json` is a file of
+  tools, their cutting rows and its material name list — keeps its shape; the folder's `materials.json` is a file of
   its own, managed beside the tool databases, and
   `check` reports where the two disagree (see [Materials](#materials)). The one action that edits
   the tool databases themselves is removing a material in the Materials section: its cutting rows

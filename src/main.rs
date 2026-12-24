@@ -586,7 +586,7 @@ fn cmd_show(cli: &Cli) -> Result<ExitCode, String> {
         println!("notes:   {}", t.notes);
     }
     if t.cutting.is_empty() {
-        println!("cutting data: none (SolidCraft Routing will use its defaults)");
+        println!("cutting data: none (SolidCraft Routing won't export G-code with this tool until it has some)");
     } else if g.kind == ToolKind::Laser {
         // A laser row carries its speed, power, passes and air assist; rpm, plunge and pass
         // depth mean nothing for it, so the table shows what the row has.
@@ -801,7 +801,7 @@ fn cmd_check(cli: &Cli) -> Result<ExitCode, String> {
     let lib = load(&path)?;
     lib.check()?;
     println!("OK: {} tools in {} groups ({} materials, {} machines)", lib.tool_count(), lib.groups.len(), lib.materials.len(), lib.machines.len());
-    // SolidCraft opens the file, but these are worth fixing; they don't change the exit code.
+    // Worth fixing, but not refused here: they don't change the exit code.
     for w in lib.warnings() {
         println!("warning: {w}");
     }

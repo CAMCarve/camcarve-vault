@@ -223,8 +223,9 @@ fn check_numbers(before: &[Number], nums: &[Number]) -> Result<(), String> {
 }
 
 /// A tool's numbers, `after` a change from `before`: one number per machine, and every number
-/// it newly takes free on that machine. SolidCraft Routing finds tools by number, so two tools under T3
-/// on one machine would put the wrong cutter in the spindle. A clash the tool already had is
+/// it newly takes free on that machine. Two tools under T3 on one machine
+/// would put the wrong cutter in the spindle, and SolidCraft Routing refuses to open or save such a
+/// library. A clash the tool already had is
 /// left for the user to fix, so it doesn't block unrelated edits.
 fn check_new_numbers(lib: &Library, own_id: Option<&str>, before: &[Number], after: &[Number]) -> Result<(), String> {
     for (i, n) in after.iter().enumerate() {
@@ -468,8 +469,8 @@ pub fn material_uses(lib: &Library, material: &str) -> usize {
     lib.tools().map(|(_, t)| t.cutting.iter().filter(|c| c.material.eq_ignore_ascii_case(material)).count()).sum()
 }
 
-/// Add a material by name. The list is what SolidCraft Routing's Tool Library panel offers as the job's
-/// Material, so a material can be listed before any tool has cutting data for it.
+/// Add a material by name to the database's own list, so a material can be listed before any
+/// tool has cutting data for it.
 pub fn add_material(lib: &mut Library, name: &str) -> Result<(), String> {
     let name = name.trim();
     if name.is_empty() {
@@ -482,8 +483,7 @@ pub fn add_material(lib: &mut Library, name: &str) -> Result<(), String> {
     lib.check()
 }
 
-/// Remove a material by name, with every tool's cutting data for it: rows for a material that
-/// isn't listed could no longer be picked in SolidCraft Routing. Returns how many rows went. Tools
+/// Remove a material by name, with every tool's cutting data for it. Returns how many rows went. Tools
 /// themselves are never removed, even one left with no cutting data.
 pub fn remove_material(lib: &mut Library, name: &str) -> Result<usize, String> {
     let name = name.trim();

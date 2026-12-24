@@ -337,7 +337,7 @@ pub struct LibTool {
 
 impl LibTool {
     /// The units its sizes are shown in: its own, else inches when its name says so. The
-    /// heuristic the Carvepath plugins applied, kept for display only.
+    /// same heuristic as SolidCraft Routing's `LibTool::units`, kept for display only.
     pub fn units_shown(&self) -> Units {
         self.units.unwrap_or_else(|| {
             let n = format!(" {} ", self.name.to_lowercase());
@@ -350,7 +350,9 @@ impl LibTool {
     }
 
     /// The cutting data for a material on a machine: that pair, else that material on any
-    /// machine, else the first entry, else defaults. Same lookup SolidCraft Routing uses.
+    /// machine, else the first entry, else defaults. SolidCraft Routing's own lookup differs: it also
+    /// goes by ids and by the material a material cuts like, and never cuts with another material's
+    /// row.
     pub fn cutting_for(&self, material: &str, machine: &str) -> Cutting {
         let eq = |a: &str, b: &str| a.eq_ignore_ascii_case(b);
         self.cutting

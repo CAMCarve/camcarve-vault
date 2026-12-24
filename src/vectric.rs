@@ -33,8 +33,8 @@ pub struct VectricImport {
     pub rows_skipped: usize,
     /// Cutting rows with no stepover in the file, given SolidCraft Routing's default 0.4.
     pub stepovers_filled: usize,
-    /// Tool numbers left off: Vectric lets tools share a number on a machine, SolidCraft Routing finds
-    /// only the first, so a later tool with a number already taken keeps none.
+    /// Tool numbers left off: Vectric lets tools share a number on a machine, SolidCraft Routing allows
+    /// one tool per number on a machine, so a later tool with a number already taken keeps none.
     pub numbers_dropped: usize,
 }
 
@@ -44,7 +44,7 @@ impl VectricImport {
         let mut out = Vec::new();
         if !self.skipped.is_empty() {
             out.push(format!(
-                "{} {} left out (SolidCraft Routing can't cut with {}): {}",
+                "{} {} left out (the Vault has no tool kind for {}): {}",
                 self.skipped.len(),
                 plural(self.skipped.len(), "tool", "tools"),
                 if self.skipped.len() == 1 { "it" } else { "them" },

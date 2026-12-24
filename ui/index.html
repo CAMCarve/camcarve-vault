@@ -226,7 +226,7 @@ label.tick { display: flex; align-items: center; gap: 8px; margin-bottom: 10px; 
       <div class="sidefoot">
         <button id="btnAddTool" class="primary">＋ Add tool</button>
         <button id="btnGroups">Groups…</button>
-        <button id="btnLibMaterials" title="The materials this database offers in SolidCraft Routing">Material list…</button>
+        <button id="btnLibMaterials" title="This database's own list of materials">Material list…</button>
       </div>
     </div>
     <div class="pane" data-for="machines" hidden>
@@ -290,7 +290,7 @@ label.tick { display: flex; align-items: center; gap: 8px; margin-bottom: 10px; 
 <dialog id="dlgLibMaterials" class="manager">
   <h3 id="libMatHead"></h3>
   <div id="materialList"></div>
-  <p class="hint">This database's list is what SolidCraft Routing offers for a job. Removing a material
+  <p class="hint">This database's own list of materials: SolidCraft Routing uses it only to spell a material's name, or when a job names no material: a job's materials come from the material database (Materials). Removing a material
   here also removes every tool's cutting data for it; the tools themselves stay.</p>
   <div class="dlgadd">
     <input id="newLibMaterialName" placeholder="New material name for this database" autocomplete="off">

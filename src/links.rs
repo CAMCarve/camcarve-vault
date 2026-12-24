@@ -10,7 +10,8 @@
 //!
 //! - a row or number without an id gets one when its name finds exactly one record;
 //! - a row or number whose id finds its record, and whose name is none of that record's names,
-//!   takes the record's current name, so SolidCraft Routing follows a rename made in SolidCraft or here,
+//!   takes the record's current name after a rename made in SolidCraft or here, so the name stays
+//!   current to read (SolidCraft Routing itself goes by the id),
 //!   and the database's name list goes with it. A name that is one of the record's (another
 //!   spelling, another case) is left as written.
 //!

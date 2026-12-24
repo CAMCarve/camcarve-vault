@@ -198,7 +198,31 @@ fn key_without_a_file_uses_the_default_name() {
     let t = Temp::new("default");
     // The default file name in the working directory.
     t.run(&["init"]);
-    assert!(t.0.join("carvepath-tools.json").exists());
+    assert!(t.0.join("solidcraft-tools.json").exists());
+    assert!(!t.0.join("carvepath-tools.json").exists());
+    let (ok, out, err) = t.run(&["show", "T1"]);
+    assert!(ok, "{err}");
+    assert!(out.contains("1/8 in end mill"), "{out}");
+}
+
+#[test]
+fn the_old_default_name_is_used_when_only_it_is_there() {
+    let t = Temp::new("old-default");
+    t.run(&["init", "carvepath-tools.json"]);
+    // Reads and writes go to the old file; no new empty one is made beside it.
+    let (ok, _, err) = t.run(&["delete", "T1"]);
+    assert!(ok, "{err}");
+    let (ok, out, err) = t.run(&["show", "T1"]);
+    assert!(!ok, "T1 was deleted from the old file: {out}");
+    assert!(!err.is_empty());
+    assert!(!t.0.join("solidcraft-tools.json").exists());
+    let (ok, _, err) = t.run(&["init"]);
+    assert!(!ok, "init refuses to overwrite the old file without --force");
+    assert!(!err.is_empty());
+    assert!(!t.0.join("solidcraft-tools.json").exists());
+    // Once the new file is there, it wins.
+    let (ok, _, err) = t.run(&["init", "solidcraft-tools.json"]);
+    assert!(ok, "{err}");
     let (ok, out, err) = t.run(&["show", "T1"]);
     assert!(ok, "{err}");
     assert!(out.contains("1/8 in end mill"), "{out}");

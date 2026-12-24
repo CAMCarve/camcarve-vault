@@ -5,7 +5,7 @@
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
-use camcarve_vault::db::{Cutting, Library, ToolKind, Units, DEFAULT_FILE};
+use camcarve_vault::db::{Cutting, Library, ToolKind, Units, DEFAULT_FILE, OLD_DEFAULT_FILE};
 use camcarve_vault::machines::{Dialect, Machine, Machines, ProgramUnits, SpindleStart, ToolChange, MACHINES_FILE};
 use camcarve_vault::ops::{self, ToolSpec};
 
@@ -133,7 +133,8 @@ options for add and edit:
   --number SPEC          tool number, repeatable: machine,number (1..=9999)
 
 a tool is named by KEY: its id, its name (any case), or its number on --machine
-(\"7\", \"T7\", \"#7\"). FILE defaults to ./carvepath-tools.json. A material is named by
+(\"7\", \"T7\", \"#7\"). FILE defaults to ./solidcraft-tools.json
+(./carvepath-tools.json when only that one is there). A material is named by
 KEY: its id, its name, or one of its other names (any case); the material database
 defaults to ./materials.json — the file a folder holds beside its tool databases. A machine is
 named by KEY: its id or its name (any case); the library defaults to ./machines.json.
@@ -352,7 +353,7 @@ impl Cli {
 
     /// The file argument: the first positional, or the default name.
     fn file(&self) -> PathBuf {
-        self.positionals.first().map(PathBuf::from).unwrap_or_else(|| PathBuf::from(DEFAULT_FILE))
+        self.positionals.first().map(PathBuf::from).unwrap_or_else(default_file)
     }
 
     /// The file and the tool key for the commands that name one (`show`, `edit`, `delete`,
@@ -360,7 +361,7 @@ impl Cli {
     /// or exists — so `camcarve-vault show T3` works against the default file while
     /// `camcarve-vault show shop.json T3` still says what it means.
     fn file_and_key(&self) -> Result<(PathBuf, &str), String> {
-        let default = PathBuf::from(DEFAULT_FILE);
+        let default = default_file();
         match self.positionals.len() {
             0 => Err("which tool? give its id, name, or number".to_string()),
             1 => {
@@ -374,6 +375,19 @@ impl Cli {
             }
             _ => Ok((self.positionals[0].clone().into(), self.positionals[1].as_str())),
         }
+    }
+}
+
+/// The file to work on when none is named: [`DEFAULT_FILE`], or the Carvepath plugins' old
+/// default when only that one is there, so an existing database is never left behind for a new
+/// empty one. Reads and writes alike, `init` included.
+fn default_file() -> PathBuf {
+    let new = PathBuf::from(DEFAULT_FILE);
+    let old = PathBuf::from(OLD_DEFAULT_FILE);
+    if !new.exists() && old.exists() {
+        old
+    } else {
+        new
     }
 }
 

@@ -18,9 +18,11 @@ pub type Extra = serde_json::Map<String, serde_json::Value>;
 
 /// The format version written; older files are read and upgraded, newer ones refused.
 pub const VERSION: u32 = 1;
-/// The file the command line works on when none is named: the name the Carvepath plugins gave
-/// their default database.
-pub const DEFAULT_FILE: &str = "carvepath-tools.json";
+/// The file the command line works on when none is named.
+pub const DEFAULT_FILE: &str = "solidcraft-tools.json";
+/// The name the Carvepath plugins gave their default database. With no file named, the command
+/// line works on this one when it is there and [`DEFAULT_FILE`] is not.
+pub const OLD_DEFAULT_FILE: &str = "carvepath-tools.json";
 
 /// What a cutter is, by shape. The words are the ones SolidCraft Routing writes (serde snake_case).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]

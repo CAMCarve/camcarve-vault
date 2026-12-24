@@ -4,6 +4,15 @@ CAMCarve Vault (tooldb up to 0.2.0) manages SolidCraft Routing's tool libraries,
 materials (Carvepath's tool databases up to 0.3.0). Each release's notes are its section here: the
 release workflow refuses a tag `vX.Y.Z` without a `## X.Y.Z` section.
 
+## 0.4.1
+
+- Two tools can no longer be saved with the same number on a machine that was renamed in SolidCraft
+  (#38). The Vault compared the machines' names, and SolidCraft then refused to open the library. It
+  now goes by the machine's hidden id, as SolidCraft Routing does, when a tool is added, edited,
+  copied or imported, and in what `check` warns about.
+- A new tool database has a hidden id from the start (#38): one made with `init` or **New**, or
+  brought in with **Open…**. A machine that uses it keeps it when the file is renamed.
+
 ## 0.4.0
 
 - The command line's default file is `./solidcraft-tools.json`, and `init` with no file makes it

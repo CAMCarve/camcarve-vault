@@ -1,6 +1,6 @@
 [package]
 name = "camcarve-vault"
-version = "0.4.0"
+version = "0.4.1"
 edition = "2021"
 rust-version = "1.100"
 description = "CAMCarve Vault: the standalone manager for SolidCraft Routing's tool libraries, machines and materials"
